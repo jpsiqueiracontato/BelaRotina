@@ -30,6 +30,8 @@ export const InicioView: React.FC<InicioViewProps> = ({
     const role = userProfile.role;
     const uName = userProfile.userName ? ` ${userProfile.userName}` : '';
     if (role === 'Pai') return `Olá, Papai${uName}!`;
+    if (role === 'Avó/Avô') return `Olá, Vovó/Vovô${uName}!`;
+    if (role === 'Babá') return `Olá, Babá${uName}!`;
     if (role === 'Outro Tutor') return `Olá, Titio(a)${uName}!`;
     return `Olá, Mamãe${uName}!`;
   };

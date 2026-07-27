@@ -4,6 +4,7 @@
 import React from 'react';
 import { BabyProfile, TabType } from '@/lib/types';
 import { GlassJarIcon } from '@/components/icons/BabyIcons';
+import { calculateExactAge } from '@/lib/utils';
 
 interface TopAppBarProps {
   profile: BabyProfile;
@@ -20,6 +21,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   onOpenNotifications,
   hasUnreadNotifications = true,
 }) => {
+  const displayAge = profile.ageLabel || (profile.birthDate ? calculateExactAge(profile.birthDate) : '');
+
   return (
     <>
       {/* Mobile TopAppBar */}
@@ -40,7 +43,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
             )}
           </div>
           <h1 className="font-headline-md text-base font-bold text-primary dark:text-primary-fixed tracking-tight truncate">
-            {profile.name || 'Bebê'}, {profile.ageLabel}
+            {profile.name || 'Bebê'}{displayAge ? `, ${displayAge}` : ''}
           </h1>
         </div>
         <button
@@ -74,7 +77,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           )}
           <div>
             <h1 className="font-headline-md text-xl font-bold text-primary">
-              {profile.name}, {profile.ageLabel}
+              {profile.name || 'Bebê'}{displayAge ? `, ${displayAge}` : ''}
             </h1>
             <p className="text-xs text-on-surface-variant font-medium">{profile.fullName}</p>
           </div>

@@ -3,6 +3,7 @@
 
 import React from 'react';
 import { BabyProfile, FamilyInvite, FamilyMember, Milestone, UserProfile } from '@/lib/types';
+import { calculateExactAge } from '@/lib/utils';
 
 interface PerfilViewProps {
   profile: BabyProfile;
@@ -38,6 +39,8 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
   onLogout,
 }) => {
   const isAdmin = userProfile?.isAdmin ?? true;
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = React.useState<string | null>(null);
+  const [confirmDeleteInviteId, setConfirmDeleteInviteId] = React.useState<string | null>(null);
   return (
     <div className="flex-grow max-w-3xl mx-auto w-full pb-28 md:pb-12 pt-2 md:pt-6 space-y-6">
       {/* Profile Header Area */}
@@ -77,7 +80,7 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
         </h2>
         <p className="font-body-md text-sm text-on-surface-variant flex items-center gap-1.5 justify-center">
           <span className="material-symbols-outlined text-base">cake</span>
-          {profile.birthDate} ({profile.ageLabel})
+          {profile.birthDate} ({profile.ageLabel || (profile.birthDate ? calculateExactAge(profile.birthDate) : '')})
         </p>
 
         {userProfile && (
@@ -249,51 +252,92 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
             Membros Ativos ({familyMembers.length})
           </span>
 
-          {familyMembers.map((member) => (
-            <div
-              key={member.id}
-              className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className={`w-10 h-10 rounded-2xl ${member.avatarBg || 'bg-slate-700'} text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-2xs`}>
-                  {member.userName.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-800 truncate">
-                      {member.userName}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px] font-extrabold">
-                      {member.role}
-                    </span>
-                    {member.isAdmin && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[9px] font-bold">
-                        Admin
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs text-slate-500 truncate block">
-                    {member.email}
-                  </span>
-                </div>
-              </div>
+          {familyMembers.map((member) => {
+            const isCurrentUser =
+              Boolean(userProfile?.email) &&
+              (member.email.toLowerCase() === userProfile?.email?.toLowerCase() || familyMembers.length === 1);
+            const displayUserName = isCurrentUser && userProfile?.userName ? userProfile.userName : member.userName;
+            const displayRole = isCurrentUser && userProfile?.role ? userProfile.role : member.role;
 
-              {/* Actions */}
-              {isAdmin && !member.isAdmin && onDeleteFamilyMember && (
-                <button
-                  onClick={() => {
-                    if (window.confirm(`Tem certeza que deseja remover ${member.userName} (${member.email}) da família?`)) {
-                      onDeleteFamilyMember(member.id);
-                    }
-                  }}
-                  title="Excluir perfil / Revogar acesso"
-                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
-                >
-                  <span className="material-symbols-outlined text-lg">delete</span>
-                </button>
-              )}
-            </div>
-          ))}
+            return (
+              <div
+                key={member.id}
+                className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-10 h-10 rounded-2xl ${member.avatarBg || 'bg-slate-700'} text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-2xs`}>
+                    {(displayUserName || 'T').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-slate-800 truncate">
+                        {displayUserName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px] font-extrabold">
+                        {displayRole}
+                      </span>
+                      {member.isAdmin && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[9px] font-bold">
+                          Admin
+                        </span>
+                      )}
+                      {isCurrentUser && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[9px] font-bold">
+                          Você
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs text-slate-500 truncate block">
+                      {isCurrentUser ? userProfile?.email : member.email}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                {isCurrentUser ? (
+                  <button
+                    onClick={() => onOpenEditProfileModal('user')}
+                    title="Editar meu perfil e função (Pai/Mãe)"
+                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1 text-xs font-bold"
+                  >
+                    <span className="material-symbols-outlined text-base">edit</span>
+                    <span className="hidden sm:inline">Editar</span>
+                  </button>
+                ) : (
+                  isAdmin && onDeleteFamilyMember && (
+                    confirmDeleteMemberId === member.id ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            onDeleteFamilyMember(member.id);
+                            setConfirmDeleteMemberId(null);
+                          }}
+                          className="px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-700 rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteMemberId(null)}
+                          className="px-2 py-1 bg-slate-200 text-slate-700 hover:bg-slate-300 rounded-xl font-medium text-xs transition-colors cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmDeleteMemberId(member.id)}
+                        title="Excluir perfil de tutor / Revogar acesso"
+                        className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1 text-xs font-bold"
+                      >
+                        <span className="material-symbols-outlined text-lg">delete</span>
+                        <span className="hidden sm:inline">Excluir</span>
+                      </button>
+                    )
+                  )
+                )}
+              </div>
+            );
+          })}
 
           {/* Pending Invites List */}
           {familyInvites.length > 0 && (
@@ -325,16 +369,32 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
                   </div>
 
                   {isAdmin && onDeleteInvite && (
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Cancelar convite para ${invite.email}?`)) {
-                          onDeleteInvite(invite.id);
-                        }
-                      }}
-                      className="px-2.5 py-1 bg-amber-100 hover:bg-rose-100 text-amber-900 hover:text-rose-700 rounded-xl font-bold text-[11px] transition-colors cursor-pointer shrink-0"
-                    >
-                      Cancelar
-                    </button>
+                    confirmDeleteInviteId === invite.id ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            onDeleteInvite(invite.id);
+                            setConfirmDeleteInviteId(null);
+                          }}
+                          className="px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-700 rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteInviteId(null)}
+                          className="px-2 py-1 bg-slate-200 text-slate-700 hover:bg-slate-300 rounded-xl font-medium text-xs transition-colors cursor-pointer"
+                        >
+                          Voltar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmDeleteInviteId(invite.id)}
+                        className="px-2.5 py-1 bg-amber-100 hover:bg-rose-100 text-amber-900 hover:text-rose-700 rounded-xl font-bold text-[11px] transition-colors cursor-pointer shrink-0"
+                      >
+                        Cancelar
+                      </button>
+                    )
                   )}
                 </div>
               ))}
@@ -369,7 +429,7 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
             </span>
             <span className="text-sm font-bold text-slate-800 flex items-center gap-1.5 mt-0.5">
               <span className="material-symbols-outlined text-base text-rose-500">mail</span>
-              {userProfile?.email || 'mariana@exemplo.com'}
+              {userProfile?.email || 'Nenhum e-mail informado'}
             </span>
           </div>
 

@@ -1,5 +1,6 @@
 import { getSupabase } from './supabase';
 import { ActivityItem, BabyProfile, FamilyInvite, FamilyMember, MilkBottle, Milestone } from './types';
+import { calculateExactAge } from './utils';
 
 export function isSupabaseConfigured(): boolean {
   return !!(
@@ -39,7 +40,7 @@ export async function loadAppDataFromSupabase() {
             weight: Number(profileData.weight) || 4.2,
             height: Number(profileData.height) || 54,
             photoUrl: profileData.photo_url || '',
-            ageLabel: '',
+            ageLabel: profileData.birth_date ? calculateExactAge(profileData.birth_date) : '',
           }
         : null,
 
@@ -128,7 +129,7 @@ export async function syncBabyProfileToSupabase(profile: BabyProfile) {
   if (!supabase) return;
 
   try {
-    await supabase.from('baby_profiles').upsert(
+    const { error } = await supabase.from('baby_profiles').upsert(
       {
         id: 'default',
         name: profile.name,
@@ -140,6 +141,9 @@ export async function syncBabyProfileToSupabase(profile: BabyProfile) {
       },
       { onConflict: 'id' }
     );
+    if (error) {
+      console.warn('Supabase baby_profiles sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync baby profile:', err);
   }
@@ -151,6 +155,8 @@ export async function syncActivitiesToSupabase(activities: ActivityItem[]) {
   if (!supabase) return;
 
   try {
+    if (activities.length === 0) return;
+
     const formatted = activities.map((a) => ({
       id: a.id,
       type: a.type,
@@ -176,9 +182,23 @@ export async function syncActivitiesToSupabase(activities: ActivityItem[]) {
       cry_reason: a.cryReason || null,
     }));
 
-    await supabase.from('activities').upsert(formatted, { onConflict: 'id' });
+    const { error } = await supabase.from('activities').upsert(formatted, { onConflict: 'id' });
+    if (error) {
+      console.warn('Supabase activities sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync activities:', err);
+  }
+}
+
+export async function deleteActivityFromSupabase(id: string) {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('activities').delete().eq('id', id);
+    if (error) console.warn('Supabase activity delete error:', error.message || error);
+  } catch (err) {
+    console.error('Failed to delete activity from Supabase:', err);
   }
 }
 
@@ -188,6 +208,8 @@ export async function syncMilkBottlesToSupabase(bottles: MilkBottle[]) {
   if (!supabase) return;
 
   try {
+    if (bottles.length === 0) return;
+
     const formatted = bottles.map((b) => ({
       id: b.id,
       name: b.name || null,
@@ -198,9 +220,23 @@ export async function syncMilkBottlesToSupabase(bottles: MilkBottle[]) {
       timestamp: b.timestamp,
     }));
 
-    await supabase.from('milk_bottles').upsert(formatted, { onConflict: 'id' });
+    const { error } = await supabase.from('milk_bottles').upsert(formatted, { onConflict: 'id' });
+    if (error) {
+      console.warn('Supabase milk_bottles sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync milk bottles:', err);
+  }
+}
+
+export async function deleteMilkBottleFromSupabase(id: string) {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('milk_bottles').delete().eq('id', id);
+    if (error) console.warn('Supabase milk bottle delete error:', error.message || error);
+  } catch (err) {
+    console.error('Failed to delete milk bottle from Supabase:', err);
   }
 }
 
@@ -210,6 +246,8 @@ export async function syncMilestonesToSupabase(milestones: Milestone[]) {
   if (!supabase) return;
 
   try {
+    if (milestones.length === 0) return;
+
     const formatted = milestones.map((m) => ({
       id: m.id,
       title: m.title,
@@ -218,7 +256,10 @@ export async function syncMilestonesToSupabase(milestones: Milestone[]) {
       expected_month: m.expectedMonth,
     }));
 
-    await supabase.from('milestones').upsert(formatted, { onConflict: 'id' });
+    const { error } = await supabase.from('milestones').upsert(formatted, { onConflict: 'id' });
+    if (error) {
+      console.warn('Supabase milestones sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync milestones:', err);
   }
@@ -230,6 +271,8 @@ export async function syncFamilyMembersToSupabase(members: FamilyMember[]) {
   if (!supabase) return;
 
   try {
+    if (members.length === 0) return;
+
     const formatted = members.map((m) => ({
       id: m.id,
       user_name: m.userName,
@@ -241,9 +284,30 @@ export async function syncFamilyMembersToSupabase(members: FamilyMember[]) {
       avatar_bg: m.avatarBg || null,
     }));
 
-    await supabase.from('family_members').upsert(formatted, { onConflict: 'id' });
+    const { error } = await supabase.from('family_members').upsert(formatted, { onConflict: 'id' });
+    if (error) {
+      console.warn('Supabase family_members sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync family members:', err);
+  }
+}
+
+export async function deleteFamilyMemberFromSupabase(id: string, email?: string) {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  try {
+    if (id) {
+      const { error: err1 } = await supabase.from('family_members').delete().eq('id', id);
+      if (err1) console.warn('Supabase delete family member by id error:', err1.message || err1);
+    }
+    if (email) {
+      const clean = email.trim();
+      const { error: err2 } = await supabase.from('family_members').delete().ilike('email', clean);
+      if (err2) console.warn('Supabase delete family member by email error:', err2.message || err2);
+    }
+  } catch (err) {
+    console.error('Failed to delete family member from Supabase:', err);
   }
 }
 
@@ -253,6 +317,8 @@ export async function syncFamilyInvitesToSupabase(invites: FamilyInvite[]) {
   if (!supabase) return;
 
   try {
+    if (invites.length === 0) return;
+
     const formatted = invites.map((i) => ({
       id: i.id,
       email: i.email,
@@ -262,8 +328,22 @@ export async function syncFamilyInvitesToSupabase(invites: FamilyInvite[]) {
       invited_by: i.invitedBy,
     }));
 
-    await supabase.from('family_invites').upsert(formatted, { onConflict: 'id' });
+    const { error } = await supabase.from('family_invites').upsert(formatted, { onConflict: 'id' });
+    if (error) {
+      console.warn('Supabase family_invites sync error:', error.message || error);
+    }
   } catch (err) {
     console.error('Failed to sync family invites:', err);
+  }
+}
+
+export async function deleteFamilyInviteFromSupabase(id: string) {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('family_invites').delete().eq('id', id);
+    if (error) console.warn('Supabase family invite delete error:', error.message || error);
+  } catch (err) {
+    console.error('Failed to delete family invite from Supabase:', err);
   }
 }

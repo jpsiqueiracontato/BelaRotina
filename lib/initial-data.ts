@@ -1,10 +1,10 @@
 import { ActivityItem, BabyProfile, DailyStats, Milestone, MilkBottle, UserProfile } from './types';
 
 export const INITIAL_USER_PROFILE: UserProfile = {
-  userName: 'Mariana',
+  userName: 'Tutor',
   role: 'Mãe',
-  email: 'mariana@exemplo.com',
-  password: '123456',
+  email: '',
+  password: '',
   isAdmin: true,
 };
 
@@ -23,29 +23,9 @@ export const REGISTERED_OTHER_BABIES = [
   },
 ];
 
-export const INITIAL_FAMILY_MEMBERS = [
-  {
-    id: 'fm1',
-    userName: 'Mariana',
-    email: 'mariana@exemplo.com',
-    role: 'Mãe' as const,
-    isAdmin: true,
-    status: 'ativo' as const,
-    joinedAt: '08/07/2026',
-    avatarBg: 'bg-rose-500',
-  },
-];
+export const INITIAL_FAMILY_MEMBERS = [];
 
-export const INITIAL_FAMILY_INVITES = [
-  {
-    id: 'inv1',
-    email: 'pai.joao@exemplo.com',
-    role: 'Pai' as const,
-    code: 'CONVITE-PAI-789',
-    createdAt: '25/07/2026',
-    invitedBy: 'Mariana',
-  },
-];
+export const INITIAL_FAMILY_INVITES = [];
 
 export const INITIAL_PROFILE: BabyProfile = {
   name: 'Isabela',

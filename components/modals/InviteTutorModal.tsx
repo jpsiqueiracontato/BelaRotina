@@ -173,25 +173,6 @@ export const InviteTutorModal: React.FC<InviteTutorModalProps> = ({
               </div>
             </div>
 
-            {/* Test Simulation Button */}
-            {onSimulateAcceptInvite && (
-              <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-2xl space-y-2">
-                <span className="text-[11px] font-semibold text-indigo-900 block">
-                  💡 Quer testar a aceitação agora neste navegador?
-                </span>
-                <button
-                  onClick={() => {
-                    onSimulateAcceptInvite(createdInvite);
-                    handleReset();
-                  }}
-                  className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                >
-                  <span className="material-symbols-outlined text-base">how_to_reg</span>
-                  <span>Simular Aceite de Convite por {createdInvite.email}</span>
-                </button>
-              </div>
-            )}
-
             <button
               onClick={handleReset}
               className="w-full py-3.5 rounded-2xl bg-slate-800 text-white font-bold text-xs hover:bg-slate-900 transition-colors cursor-pointer mt-2"
@@ -262,12 +243,12 @@ export const InviteTutorModal: React.FC<InviteTutorModalProps> = ({
             </div>
 
             {/* Explanatory Info */}
-            <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-2xl text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
-              <span className="material-symbols-outlined text-base text-amber-700 shrink-0 mt-0.5">
-                info
+            <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-2xl text-[11px] text-indigo-900 leading-relaxed flex items-start gap-2">
+              <span className="material-symbols-outlined text-base text-indigo-700 shrink-0 mt-0.5">
+                key
               </span>
               <span>
-                Um convite será enviado para o e-mail informado. A pessoa precisará clicar no link para criar sua senha e entrar diretamente no mesmo perfil da família.
+                Ao clicar em <strong className="font-bold">Continuar</strong>, o aplicativo gerará um código aleatório de 10 dígitos. O tutor convidado deverá inserir esse código no campo opcional da aba <strong className="font-bold">Cadastro</strong> ao criar sua conta.
               </span>
             </div>
 
@@ -284,8 +265,8 @@ export const InviteTutorModal: React.FC<InviteTutorModalProps> = ({
                 type="submit"
                 className="flex-1 py-3.5 rounded-2xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 transition-colors shadow-md shadow-indigo-600/20 cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <span className="material-symbols-outlined text-lg">send</span>
-                <span>Enviar Convite</span>
+                <span>Continuar</span>
+                <span className="material-symbols-outlined text-lg">arrow_forward</span>
               </button>
             </div>
           </form>

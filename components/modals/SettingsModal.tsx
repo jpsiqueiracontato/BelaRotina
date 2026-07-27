@@ -41,6 +41,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [userName, setUserName] = useState(userProfile.userName);
   const [role, setRole] = useState<'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor'>(userProfile.role || 'Mãe');
 
+  // Adjust state during render when modal opens
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
+  if (isOpen && !prevIsOpen) {
+    setPrevIsOpen(true);
+    setActiveTab(initialTab);
+    setFullName(babyProfile.fullName || '');
+    setName(babyProfile.name || '');
+    const formattedDate = formatDateToInput(babyProfile.birthDate) || '2026-07-08';
+    setBirthDateInput(formattedDate);
+    setAgeLabel(calculateExactAge(formattedDate));
+    setWeight(babyProfile.weight || 0);
+    setHeight(babyProfile.height || 0);
+    setPhotoUrl(babyProfile.photoUrl || '');
+
+    setUserName(userProfile.userName || '');
+    setRole(userProfile.role || 'Mãe');
+  } else if (!isOpen && prevIsOpen) {
+    setPrevIsOpen(false);
+  }
+
   if (!isOpen) return null;
 
   const handleBirthDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -281,17 +301,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <label className="block font-label-md text-xs uppercase tracking-wider text-on-surface-variant mb-2 font-bold">
                   Sua Função / Papel
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setRole('Mãe')}
-                    className={`p-3.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       role === 'Mãe'
                         ? 'bg-rose-50 border-rose-500 text-rose-900 ring-2 ring-rose-300 font-bold'
                         : 'bg-surface-container-low border-surface-container text-on-surface-variant hover:bg-surface-container'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-2xl text-rose-600">
+                    <span className="material-symbols-outlined text-xl text-rose-600">
                       face_3
                     </span>
                     <span className="text-xs font-extrabold">Mãe</span>
@@ -303,13 +323,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRole('Pai')}
-                    className={`p-3.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       role === 'Pai'
                         ? 'bg-blue-50 border-blue-500 text-blue-900 ring-2 ring-blue-300 font-bold'
                         : 'bg-surface-container-low border-surface-container text-on-surface-variant hover:bg-surface-container'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-2xl text-blue-600">
+                    <span className="material-symbols-outlined text-xl text-blue-600">
                       face_6
                     </span>
                     <span className="text-xs font-extrabold">Pai</span>
@@ -320,21 +340,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => setRole('Avó/Avô')}
+                    className={`p-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      role === 'Avó/Avô'
+                        ? 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-300 font-bold'
+                        : 'bg-surface-container-low border-surface-container text-on-surface-variant hover:bg-surface-container'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-xl text-purple-600">
+                      elderly
+                    </span>
+                    <span className="text-xs font-extrabold">Avó / Avô</span>
+                    <span className="text-[10px] text-purple-600/80 font-medium">
+                      (Vovó/Vovô)
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('Babá')}
+                    className={`p-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      role === 'Babá'
+                        ? 'bg-teal-50 border-teal-500 text-teal-900 ring-2 ring-teal-300 font-bold'
+                        : 'bg-surface-container-low border-surface-container text-on-surface-variant hover:bg-surface-container'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-xl text-teal-600">
+                      medical_services
+                    </span>
+                    <span className="text-xs font-extrabold">Babá</span>
+                    <span className="text-[10px] text-teal-600/80 font-medium">
+                      (Babá)
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setRole('Outro Tutor')}
-                    className={`p-3.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       role === 'Outro Tutor'
                         ? 'bg-amber-50 border-amber-500 text-amber-900 ring-2 ring-amber-300 font-bold'
                         : 'bg-surface-container-low border-surface-container text-on-surface-variant hover:bg-surface-container'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-2xl text-amber-600">
+                    <span className="material-symbols-outlined text-xl text-amber-600">
                       diversity_1
                     </span>
                     <span className="text-xs font-extrabold text-center leading-tight">
                       Outro Tutor
                     </span>
                     <span className="text-[10px] text-amber-700/80 font-medium text-center leading-tight">
-                      (Titio / Titia)
+                      (Titio/Titia)
                     </span>
                   </button>
                 </div>

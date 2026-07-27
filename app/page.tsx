@@ -5,6 +5,8 @@ import {
   ActivityItem,
   BabyProfile,
   DailyStats,
+  FamilyInvite,
+  FamilyMember,
   Milestone,
   MilkBottle,
   TabType,
@@ -12,11 +14,14 @@ import {
 } from '@/lib/types';
 import {
   INITIAL_ACTIVITIES,
+  INITIAL_FAMILY_INVITES,
+  INITIAL_FAMILY_MEMBERS,
   INITIAL_MILESTONES,
   INITIAL_MILK_BOTTLES,
   INITIAL_PROFILE,
   INITIAL_STATS,
   INITIAL_USER_PROFILE,
+  REGISTERED_OTHER_BABIES,
 } from '@/lib/initial-data';
 import { calculateExactAge } from '@/lib/utils';
 import { TopAppBar } from '@/components/TopAppBar';
@@ -39,6 +44,10 @@ import { ChangeAuthModal } from '@/components/modals/ChangeAuthModal';
 import { InviteTutorModal } from '@/components/modals/InviteTutorModal';
 import { SupabaseModal } from '@/components/modals/SupabaseModal';
 import {
+  deleteActivityFromSupabase,
+  deleteFamilyInviteFromSupabase,
+  deleteFamilyMemberFromSupabase,
+  deleteMilkBottleFromSupabase,
   isSupabaseConfigured,
   loadAppDataFromSupabase,
   syncActivitiesToSupabase,
@@ -48,8 +57,59 @@ import {
   syncMilkBottlesToSupabase,
   syncMilestonesToSupabase,
 } from '@/lib/supabase-sync';
-import { FamilyInvite, FamilyMember } from '@/lib/types';
-import { INITIAL_FAMILY_INVITES, INITIAL_FAMILY_MEMBERS, REGISTERED_OTHER_BABIES } from '@/lib/initial-data';
+
+const generate10DigitCode = (): string => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let result = '';
+  for (let i = 0; i < 10; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+};
+
+const ensureUserInMembersList = (
+  currUser: UserProfile,
+  members: FamilyMember[]
+): FamilyMember[] => {
+  if (!currUser.email) return members;
+  const cleanEmail = currUser.email.toLowerCase();
+
+  const userRole = currUser.role || 'Mãe';
+  const rawName = currUser.userName || cleanEmail.split('@')[0];
+  const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+
+  const existsIndex = members.findIndex(
+    (m) =>
+      m.email.toLowerCase() === cleanEmail ||
+      (members.length === 1 && (m.email === '' || m.email === 'mariana@exemplo.com'))
+  );
+
+  if (existsIndex === -1) {
+    const newMember: FamilyMember = {
+      id: 'fm_' + cleanEmail.replace(/[^a-zA-Z0-9]/g, '_'),
+      userName: formattedName,
+      email: cleanEmail,
+      role: userRole,
+      isAdmin: currUser.isAdmin ?? true,
+      status: 'ativo',
+      joinedAt: new Date().toLocaleDateString('pt-BR'),
+      avatarBg: userRole === 'Pai' ? 'bg-blue-600' : 'bg-indigo-600',
+    };
+    return [newMember, ...members];
+  } else {
+    return members.map((m, idx) => {
+      if (idx === existsIndex) {
+        return {
+          ...m,
+          userName: formattedName,
+          email: cleanEmail,
+          role: userRole,
+        };
+      }
+      return m;
+    });
+  }
+};
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('inicio');
@@ -129,18 +189,26 @@ export default function Home() {
         const savedInvites = localStorage.getItem('bela_rotina_family_invites');
         if (savedInvites) setFamilyInvites(JSON.parse(savedInvites));
 
+        let activeUser = savedUserProfile ? JSON.parse(savedUserProfile) : INITIAL_USER_PROFILE;
+        let loadedMembers = savedMembers ? JSON.parse(savedMembers) : INITIAL_FAMILY_MEMBERS;
+
         // Attempt Supabase fetch if credentials exist
         if (isSupabaseConfigured()) {
           const supabaseData = await loadAppDataFromSupabase();
           if (supabaseData) {
             if (supabaseData.profile) setProfile((prev) => ({ ...prev, ...supabaseData.profile! }));
-            if (supabaseData.familyMembers) setFamilyMembers(supabaseData.familyMembers);
+            if (supabaseData.familyMembers && supabaseData.familyMembers.length > 0) {
+              loadedMembers = supabaseData.familyMembers;
+            }
             if (supabaseData.familyInvites) setFamilyInvites(supabaseData.familyInvites);
             if (supabaseData.activities) setActivities(supabaseData.activities);
             if (supabaseData.milkBottles) setMilkBottles(supabaseData.milkBottles);
             if (supabaseData.milestones) setMilestones(supabaseData.milestones);
           }
         }
+
+        const finalMembers = ensureUserInMembersList(activeUser, loadedMembers);
+        setFamilyMembers(finalMembers);
       } catch (e) {
         console.error('Error restoring data', e);
       } finally {
@@ -219,6 +287,46 @@ export default function Home() {
     }
   }, [familyInvites, isLoaded]);
 
+  // Real-time background sync with Supabase for multi-tutor mirror view (polls every 5s)
+  useEffect(() => {
+    if (!isLoaded || !isAuthenticated || !isSupabaseConfigured()) return;
+
+    const syncInterval = setInterval(async () => {
+      try {
+        const supabaseData = await loadAppDataFromSupabase();
+        if (supabaseData) {
+          if (supabaseData.profile) {
+            setProfile((prev) => {
+              const merged = { ...prev, ...supabaseData.profile! };
+              merged.ageLabel = calculateExactAge(merged.birthDate);
+              return JSON.stringify(prev) !== JSON.stringify(merged) ? merged : prev;
+            });
+          }
+          if (supabaseData.familyMembers && supabaseData.familyMembers.length > 0) {
+            const synced = ensureUserInMembersList(userProfile, supabaseData.familyMembers);
+            setFamilyMembers(synced);
+          }
+          if (supabaseData.familyInvites) {
+            setFamilyInvites(supabaseData.familyInvites);
+          }
+          if (supabaseData.activities) {
+            setActivities(supabaseData.activities);
+          }
+          if (supabaseData.milkBottles) {
+            setMilkBottles(supabaseData.milkBottles);
+          }
+          if (supabaseData.milestones) {
+            setMilestones(supabaseData.milestones);
+          }
+        }
+      } catch (err) {
+        console.warn('Real-time sync error:', err);
+      }
+    }, 5000);
+
+    return () => clearInterval(syncInterval);
+  }, [isLoaded, isAuthenticated, userProfile]);
+
   const handleManualSupabaseSync = async () => {
     if (!isSupabaseConfigured()) return;
     await Promise.all([
@@ -243,6 +351,9 @@ export default function Home() {
 
   const handleDeleteActivity = (id: string) => {
     setActivities((prev) => prev.filter((a) => a.id !== id));
+    if (isSupabaseConfigured()) {
+      deleteActivityFromSupabase(id);
+    }
   };
 
   const handleAddMilkBottle = (newBottle: Omit<MilkBottle, 'id' | 'timestamp'>) => {
@@ -256,6 +367,9 @@ export default function Home() {
 
   const handleDeleteMilkBottle = (id: string) => {
     setMilkBottles((prev) => prev.filter((b) => b.id !== id));
+    if (isSupabaseConfigured()) {
+      deleteMilkBottleFromSupabase(id);
+    }
   };
 
   const handleUpdateMilkBottle = (id: string, updates: Partial<MilkBottle>) => {
@@ -352,39 +466,54 @@ export default function Home() {
       );
     }
 
-    const code = `CONVITE-${role.toUpperCase().replace('/', '')}-${Math.floor(100 + Math.random() * 900)}`;
+    const code = generate10DigitCode();
     const newInvite: FamilyInvite = {
       id: 'inv_' + Date.now(),
-      email,
+      email: cleanEmail,
       role,
       code,
       createdAt: new Date().toLocaleDateString('pt-BR'),
-      invitedBy: userProfile.userName || 'Mãe',
+      invitedBy: userProfile.userName || userProfile.role || 'Mãe',
     };
 
-    setFamilyInvites((prev) => [newInvite, ...prev]);
+    const updatedInvites = [newInvite, ...familyInvites];
+    setFamilyInvites(updatedInvites);
+
+    if (isSupabaseConfigured()) {
+      syncFamilyInvitesToSupabase(updatedInvites);
+    }
+
     return newInvite;
   };
 
   const handleAcceptInviteCode = (
     code: string,
     name: string,
-    password?: string
+    password?: string,
+    userEmail?: string
   ): boolean => {
+    const cleanCode = code.trim().toUpperCase();
     const foundInvite = familyInvites.find(
-      (inv) => inv.code.trim().toLowerCase() === code.trim().toLowerCase()
+      (inv) => inv.code.trim().toUpperCase() === cleanCode
     );
 
     if (!foundInvite) return false;
 
+    // Strict validation: the registering email must match the invite email
+    if (userEmail && foundInvite.email.toLowerCase() !== userEmail.trim().toLowerCase()) {
+      return false;
+    }
+
+    const memberEmail = userEmail ? userEmail.trim().toLowerCase() : foundInvite.email;
+
     // Create member
-    const colors = ['bg-indigo-600', 'bg-rose-500', 'bg-emerald-600', 'bg-amber-600', 'bg-purple-600'];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const colors = ['bg-indigo-600', 'bg-blue-600', 'bg-rose-500', 'bg-emerald-600', 'bg-amber-600', 'bg-purple-600'];
+    const randomColor = foundInvite.role === 'Pai' ? 'bg-blue-600' : colors[Math.floor(Math.random() * colors.length)];
 
     const newMember: FamilyMember = {
       id: 'fm_' + Date.now(),
       userName: name || foundInvite.role,
-      email: foundInvite.email,
+      email: memberEmail,
       role: foundInvite.role,
       isAdmin: false,
       status: 'ativo',
@@ -392,27 +521,54 @@ export default function Home() {
       avatarBg: randomColor,
     };
 
-    setFamilyMembers((prev) => [...prev, newMember]);
-    setFamilyInvites((prev) => prev.filter((i) => i.id !== foundInvite.id));
+    const updatedMembers = [
+      ...familyMembers.filter((m) => m.email.toLowerCase() !== memberEmail),
+      newMember,
+    ];
+    setFamilyMembers(updatedMembers);
+
+    const updatedInvites = familyInvites.filter((i) => i.id !== foundInvite.id);
+    setFamilyInvites(updatedInvites);
+
+    if (isSupabaseConfigured()) {
+      syncFamilyMembersToSupabase(updatedMembers);
+      deleteFamilyInviteFromSupabase(foundInvite.id);
+    }
 
     // Set user profile for logged in user
-    setUserProfile({
+    const updatedUserProfile: UserProfile = {
       userName: name || foundInvite.role,
-      email: foundInvite.email,
+      email: memberEmail,
       role: foundInvite.role,
       password: password || '123456',
       isAdmin: false,
-    });
+    };
+
+    setUserProfile(updatedUserProfile);
+    try {
+      localStorage.setItem('bela_rotina_user_profile', JSON.stringify(updatedUserProfile));
+    } catch (e) {}
 
     return true;
   };
 
   const handleDeleteFamilyMember = (id: string) => {
-    setFamilyMembers((prev) => prev.filter((m) => m.id !== id));
+    const targetMember = familyMembers.find((m) => m.id === id);
+    const updated = familyMembers.filter((m) => m.id !== id);
+    setFamilyMembers(updated);
+    try {
+      localStorage.setItem('bela_rotina_family_members', JSON.stringify(updated));
+    } catch (e) {}
+    if (isSupabaseConfigured()) {
+      deleteFamilyMemberFromSupabase(id, targetMember?.email);
+    }
   };
 
   const handleDeleteInvite = (id: string) => {
     setFamilyInvites((prev) => prev.filter((i) => i.id !== id));
+    if (isSupabaseConfigured()) {
+      deleteFamilyInviteFromSupabase(id);
+    }
   };
 
   const handleSimulateAcceptInvite = (invite: FamilyInvite) => {
@@ -495,26 +651,20 @@ export default function Home() {
         syncFamilyInvitesToSupabase([]);
       }
     } else {
-      // Check if this email matches an existing family member
-      const existingMember = familyMembers.find(
-        (m) => m.email.toLowerCase() === email.toLowerCase()
-      );
+      const cleanEmail = email.trim().toLowerCase();
+      const rawName = userName || cleanEmail.split('@')[0];
+      const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+      const selectedRole = role || 'Mãe';
 
-      if (existingMember) {
-        setUserProfile({
-          userName: existingMember.userName,
-          email: existingMember.email,
-          role: existingMember.role,
-          isAdmin: existingMember.isAdmin,
-        });
-      } else {
-        setUserProfile((prev) => ({
-          ...prev,
-          email,
-          ...(userName ? { userName } : {}),
-          ...(role ? { role } : {}),
-        }));
-      }
+      const loggedUserProfile: UserProfile = {
+        userName: formattedName,
+        email: cleanEmail,
+        role: selectedRole,
+        isAdmin: true,
+      };
+
+      setUserProfile(loggedUserProfile);
+      setFamilyMembers((prevMembers) => ensureUserInMembersList(loggedUserProfile, prevMembers));
     }
 
     try {
@@ -691,7 +841,16 @@ export default function Home() {
         babyProfile={profile}
         userProfile={userProfile}
         onSaveBabyProfile={(updated) => setProfile(updated)}
-        onSaveUserProfile={(updated) => setUserProfile(updated)}
+        onSaveUserProfile={(updated) => {
+          setUserProfile((prev) => {
+            const next = { ...prev, ...updated };
+            try {
+              localStorage.setItem('bela_rotina_user_profile', JSON.stringify(next));
+            } catch (e) {}
+            setFamilyMembers((prevMembers) => ensureUserInMembersList(next, prevMembers));
+            return next;
+          });
+        }}
         initialTab={settingsInitialTab}
       />
 
