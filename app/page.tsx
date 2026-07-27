@@ -53,7 +53,7 @@ import { INITIAL_FAMILY_INVITES, INITIAL_FAMILY_MEMBERS, REGISTERED_OTHER_BABIES
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('inicio');
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isChangeAuthOpen, setIsChangeAuthOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
@@ -107,9 +107,12 @@ export default function Home() {
           setUserProfile(JSON.parse(savedUserProfile));
         }
 
-        // Force authentication active for convenience
-        setIsAuthenticated(true);
-        localStorage.setItem('bela_rotina_is_authenticated', 'true');
+        const savedAuth = localStorage.getItem('bela_rotina_is_authenticated');
+        if (savedAuth !== null) {
+          setIsAuthenticated(JSON.parse(savedAuth));
+        } else {
+          setIsAuthenticated(false);
+        }
 
         const savedActivities = localStorage.getItem('bela_rotina_activities');
         if (savedActivities) setActivities(JSON.parse(savedActivities));
