@@ -20,8 +20,34 @@ export const InviteTutorModal: React.FC<InviteTutorModalProps> = ({
   const [role, setRole] = useState<'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor'>('Pai');
   const [createdInvite, setCreatedInvite] = useState<FamilyInvite | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   if (!isOpen) return null;
+
+  const getInviteUrl = (code: string) => {
+    if (typeof window === 'undefined') return '';
+    return `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+  };
+
+  const handleCopyLink = (code: string) => {
+    const url = getInviteUrl(code);
+    navigator.clipboard.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 3000);
+  };
+
+  const handleShareWhatsApp = (code: string, roleName: string) => {
+    const url = getInviteUrl(code);
+    const msg = `Olá! Convido você para acompanhar a rotina da nossa família como ${roleName} no aplicativo Rotina do Bebê.\n\nAcesse pelo link de convite: ${url}\nCódigo de convite: ${code}`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const handleShareEmail = (code: string, targetEmail: string, roleName: string) => {
+    const url = getInviteUrl(code);
+    const subject = `Convite de Família - Rotina do Bebê`;
+    const body = `Olá!\n\nVocê foi convidado(a) para acompanhar a rotina da nossa família como ${roleName}.\n\nPara aceitar, clique no link abaixo ou acesse o app e digite o código de convite:\n\nLink Direto: ${url}\nCódigo: ${code}\n\nSeja bem-vindo(a)!`;
+    window.open(`mailto:${targetEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,23 +110,66 @@ export const InviteTutorModal: React.FC<InviteTutorModalProps> = ({
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900 space-y-2">
               <div className="flex items-center gap-2 font-bold text-sm text-emerald-800">
                 <span className="material-symbols-outlined text-xl text-emerald-600">mark_email_read</span>
-                <span>Convite Enviado com Sucesso!</span>
+                <span>Convite Gerado com Sucesso!</span>
               </div>
               <p className="text-xs text-emerald-700 leading-relaxed">
-                Enviamos um e-mail de convite para <strong className="font-bold">{createdInvite.email}</strong> para entrar como <strong className="font-bold">{createdInvite.role}</strong> da família.
+                Convite criado para <strong className="font-bold">{createdInvite.email}</strong> entrar como <strong className="font-bold">{createdInvite.role}</strong> da família.
               </p>
             </div>
 
-            {/* Invite Details & Simulation Actions */}
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs">
-              <span className="font-bold text-slate-700 uppercase tracking-wider text-[10px] block">
-                Código do Convite
-              </span>
-              <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-800">
-                <span>{createdInvite.code}</span>
-                <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded-lg text-[10px] font-sans font-bold">
-                  Pendente
+            {/* Direct Invite Link & Code Box */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
+              <div>
+                <span className="font-bold text-slate-700 uppercase tracking-wider text-[10px] block mb-1">
+                  Código do Convite
                 </span>
+                <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-800">
+                  <span>{createdInvite.code}</span>
+                  <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded-lg text-[10px] font-sans font-bold">
+                    Pendente
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <span className="font-bold text-slate-700 uppercase tracking-wider text-[10px] block mb-1">
+                  Link Direto para o Familiar Aceitar
+                </span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={getInviteUrl(createdInvite.code)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700 truncate"
+                  />
+                  <button
+                    onClick={() => handleCopyLink(createdInvite.code)}
+                    className="shrink-0 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-base">
+                      {copiedLink ? 'check' : 'content_copy'}
+                    </span>
+                    <span>{copiedLink ? 'Copiado!' : 'Copiar'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Share Buttons: WhatsApp and Email */}
+              <div className="pt-1 flex gap-2">
+                <button
+                  onClick={() => handleShareWhatsApp(createdInvite.code, createdInvite.role)}
+                  className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <span className="material-symbols-outlined text-base">chat</span>
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  onClick={() => handleShareEmail(createdInvite.code, createdInvite.email, createdInvite.role)}
+                  className="flex-1 py-2.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <span className="material-symbols-outlined text-base">mail</span>
+                  <span>Abrir E-mail</span>
+                </button>
               </div>
             </div>
 

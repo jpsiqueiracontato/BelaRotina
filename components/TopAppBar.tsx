@@ -23,9 +23,9 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   return (
     <>
       {/* Mobile TopAppBar */}
-      <header className="md:hidden relative w-full z-10 bg-surface dark:bg-surface-dim flex justify-between items-center px-container-padding py-3.5 border-b border-surface-container/60">
+      <header className="md:hidden relative w-full z-10 bg-surface dark:bg-surface-dim flex justify-between items-center px-4 py-3 border-b border-surface-container/60 gap-3">
         <div
-          className="flex items-center gap-3 cursor-pointer"
+          className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
           onClick={() => setActiveTab('perfil')}
         >
           <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-primary-fixed shadow-xs flex items-center justify-center bg-indigo-100 text-indigo-700 shrink-0">
@@ -39,14 +39,14 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
               <span className="material-symbols-outlined text-xl">child_care</span>
             )}
           </div>
-          <h1 className="font-headline-md text-base font-bold text-primary dark:text-primary-fixed tracking-tight">
+          <h1 className="font-headline-md text-base font-bold text-primary dark:text-primary-fixed tracking-tight truncate">
             {profile.name || 'Bebê'}, {profile.ageLabel}
           </h1>
         </div>
         <button
           onClick={onOpenNotifications}
           aria-label="Notificações"
-          className="relative w-10 h-10 flex items-center justify-center rounded-full text-primary dark:text-primary-fixed hover:bg-surface-container-low transition-colors active:scale-95 cursor-pointer"
+          className="relative w-10 h-10 flex items-center justify-center rounded-full text-primary dark:text-primary-fixed hover:bg-surface-container-low transition-colors active:scale-95 cursor-pointer shrink-0"
         >
           <span className="material-symbols-outlined text-2xl">notifications</span>
           {hasUnreadNotifications && (
