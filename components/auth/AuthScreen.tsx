@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { FamilyInvite } from '@/lib/types';
 import { REGISTERED_OTHER_BABIES } from '@/lib/initial-data';
+import { getSupabase } from '@/lib/supabase';
 
 interface AuthScreenProps {
   onLogin: (
@@ -47,6 +48,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   // Messages
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
   // Detect URL parameter ?invite=CODE
   useEffect(() => {
@@ -64,12 +66,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   }, []);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (!email.trim() || !email.includes('@')) {
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setErrorMessage('Por favor, informe um e-mail válido.');
       return;
     }
@@ -79,11 +83,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return;
     }
 
+    setIsLoading(true);
+
+    try {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: password.trim(),
+        });
+
+        if (error) {
+          if (error.message.includes('Email not confirmed')) {
+            setErrorMessage('Seu e-mail ainda não foi confirmado no Supabase. Verifique sua caixa de entrada/spam.');
+            setIsLoading(false);
+            return;
+          } else if (error.message.includes('Invalid login credentials')) {
+            setErrorMessage('E-mail ou senha incorretos.');
+            setIsLoading(false);
+            return;
+          } else {
+            console.warn('Supabase Auth warning:', error.message);
+          }
+        }
+      }
+    } catch (err: unknown) {
+      console.warn('Supabase login catch error:', err);
+    } finally {
+      setIsLoading(false);
+    }
+
     // Success login
-    onLogin(email.trim());
+    onLogin(cleanEmail);
   };
 
-  const handleCadastroSubmit = (e: React.FormEvent) => {
+  const handleCadastroSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
@@ -133,13 +167,57 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       }
     }
 
+    setIsLoading(true);
+    let supabaseCreated = false;
+
+    try {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: password,
+          options: {
+            data: {
+              user_name: userName.trim() || 'Tutor',
+            },
+          },
+        });
+
+        if (error) {
+          if (error.message.includes('User already registered')) {
+            setErrorMessage('Este e-mail já está cadastrado. Tente fazer login ou recuperar a senha.');
+            setIsLoading(false);
+            return;
+          } else {
+            console.warn('Supabase signUp error:', error.message);
+            if (error.status && error.status >= 400 && !error.message.includes('rate limit')) {
+              setErrorMessage(`Erro no Supabase: ${error.message}`);
+              setIsLoading(false);
+              return;
+            }
+          }
+        } else if (data?.user) {
+          supabaseCreated = true;
+        }
+      }
+    } catch (err: unknown) {
+      console.warn('Supabase signUp catch error:', err);
+    } finally {
+      setIsLoading(false);
+    }
+
     // Trigger Email Confirmation Step
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     setGeneratedCode(code);
     setPendingAccount({ email: cleanEmail, userName: userName.trim() || undefined });
     setIsAwaitingConfirmation(true);
     setInputCode('');
-    setSuccessMessage(`Enviamos um e-mail de confirmação para ${cleanEmail}. Insira o código de 6 dígitos abaixo para ativar sua conta.`);
+    
+    if (supabaseCreated) {
+      setSuccessMessage(`Usuário registrado no Supabase! Um e-mail de confirmação foi enviado para ${cleanEmail}. Digite o código de 6 dígitos abaixo ou acesse pelo link enviado por e-mail para ativar.`);
+    } else {
+      setSuccessMessage(`Enviamos um e-mail de confirmação para ${cleanEmail}. Insira o código de 6 dígitos abaixo para ativar sua conta.`);
+    }
   };
 
   const handleConfirmCodeSubmit = (e: React.FormEvent) => {
@@ -212,17 +290,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const handleForgotSubmit = (e: React.FormEvent) => {
+  const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (!forgotEmail.trim() || !forgotEmail.includes('@')) {
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setErrorMessage('Por favor, digite seu e-mail cadastrado.');
       return;
     }
 
-    setSuccessMessage(`Enviamos um e-mail com instruções para redefinir a senha para ${forgotEmail}.`);
+    setIsLoading(true);
+    try {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+        if (error) {
+          console.warn('Supabase resetPassword error:', error.message);
+        }
+      }
+    } catch (err: unknown) {
+      console.warn('Reset password error:', err);
+    } finally {
+      setIsLoading(false);
+    }
+
+    setSuccessMessage(`Enviamos um e-mail com instruções para redefinir a senha para ${cleanEmail}.`);
   };
 
   return (
@@ -549,9 +644,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm transition-all shadow-md shadow-rose-500/20 active:scale-98 cursor-pointer mt-2"
+                  disabled={isLoading}
+                  className="w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-600 disabled:opacity-60 text-white font-bold text-sm transition-all shadow-md shadow-rose-500/20 active:scale-98 cursor-pointer mt-2 flex items-center justify-center gap-2"
                 >
-                  Entrar no Aplicativo
+                  {isLoading ? (
+                    <>
+                      <span className="material-symbols-outlined animate-spin text-lg">progress_activity</span>
+                      <span>Acessando...</span>
+                    </>
+                  ) : (
+                    <span>Entrar no Aplicativo</span>
+                  )}
                 </button>
               </form>
             )}
@@ -636,9 +739,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm transition-all shadow-md shadow-rose-500/20 active:scale-98 cursor-pointer mt-2"
+                  disabled={isLoading}
+                  className="w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-600 disabled:opacity-60 text-white font-bold text-sm transition-all shadow-md shadow-rose-500/20 active:scale-98 cursor-pointer mt-2 flex items-center justify-center gap-2"
                 >
-                  Criar Conta
+                  {isLoading ? (
+                    <>
+                      <span className="material-symbols-outlined animate-spin text-lg">progress_activity</span>
+                      <span>Criando conta no Supabase...</span>
+                    </>
+                  ) : (
+                    <span>Criar Conta</span>
+                  )}
                 </button>
               </form>
             )}
