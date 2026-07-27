@@ -378,22 +378,6 @@ export const PerfilView: React.FC<PerfilViewProps> = ({
           </span>
         </div>
 
-        {/* Supabase Database Status & Config Button */}
-        {onOpenSupabaseModal && (
-          <button
-            onClick={onOpenSupabaseModal}
-            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-headline-md text-xs font-bold flex items-center justify-between transition-all cursor-pointer border border-emerald-200/80 shadow-2xs"
-          >
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-lg text-emerald-600">database</span>
-              <span>Banco de Dados Supabase (Nuvem)</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-200/70 text-emerald-950 text-[10px] font-extrabold uppercase">
-              Gerenciar
-            </span>
-          </button>
-        )}
-
         {/* Alterar Login e Senha Button */}
         <button
           onClick={onOpenChangeAuthModal}
