@@ -1,0 +1,6 @@
+{
+  "name": "Bela Rotina",
+  "description": "App completo de rotina do bebê, monitoramento de sono, mamadas, fraldas, estoque de leite, marcos de desenvolvimento e registro inteligente por voz.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
