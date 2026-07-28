@@ -27,6 +27,9 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
   const [endDateStr, setEndDateStr] = useState('');
   const [endTime, setEndTime] = useState('');
   const [inProgress, setInProgress] = useState(false);
+  const [cryReason, setCryReason] = useState<'Fome' | 'Sono' | 'Gases' | 'Cólica' | 'Colo' | 'Calor' | 'Frio' | 'Trocar Fralda' | undefined>(undefined);
+  const [diaperCondition, setDiaperCondition] = useState<'vazia' | 'molhada' | 'suja' | 'misto' | undefined>(undefined);
+  const [poopLevel, setPoopLevel] = useState<'1 - Pouco' | '2 - Médio' | '3 - Muito' | '4 - Bomba' | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (activity && activity.id !== prevActivityId) {
@@ -39,6 +42,9 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
     setEndDateStr(activity.endDateStr || activity.dateStr || brNow.dateStr);
     setEndTime(activity.endTime || '12:00');
     setInProgress(!!activity.inProgress);
+    setCryReason(activity.cryReason);
+    setDiaperCondition(activity.diaperCondition);
+    setPoopLevel(activity.poopLevel);
     setConfirmDelete(false);
   }
 
@@ -66,6 +72,9 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
       inProgress,
       durationMinutes,
       relativeTime: inProgress ? 'Em andamento' : 'Editado',
+      cryReason: activity.type === 'choro' ? cryReason : activity.cryReason,
+      diaperCondition: activity.type === 'fralda' ? diaperCondition : activity.diaperCondition,
+      poopLevel: activity.type === 'fralda' ? poopLevel : activity.poopLevel,
     });
 
     onClose();
@@ -120,6 +129,82 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
               className="w-full bg-surface-container-low border border-surface-container rounded-2xl p-3 text-sm font-medium text-primary focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
+
+          {/* Conditional Fralda Controls */}
+          {activity.type === 'fralda' && (
+            <div className="space-y-3 p-3 bg-sky-50/60 rounded-2xl border border-sky-100">
+              <div>
+                <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-sky-900 mb-1">
+                  Condição da Fralda
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['vazia', 'molhada', 'suja', 'misto'] as const).map((cond) => (
+                    <button
+                      key={cond}
+                      type="button"
+                      onClick={() => setDiaperCondition(cond)}
+                      className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${
+                        diaperCondition === cond
+                          ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                          : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-100'
+                      }`}
+                    >
+                      {cond === 'vazia' ? 'Vazia' : cond === 'molhada' ? 'Molhada' : cond === 'suja' ? 'Suja' : 'Misto'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(diaperCondition === 'suja' || diaperCondition === 'misto') && (
+                <div>
+                  <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-amber-900 mb-1">
+                    Nível de Cocô
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['1 - Pouco', '2 - Médio', '3 - Muito', '4 - Bomba'] as const).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setPoopLevel(lvl)}
+                        className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${
+                          poopLevel === lvl
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-white border-amber-200 text-amber-900 hover:bg-amber-100'
+                        }`}
+                      >
+                        {lvl.split(' ')[0]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Conditional Choro Controls */}
+          {activity.type === 'choro' && (
+            <div className="p-3 bg-amber-50/60 rounded-2xl border border-amber-100">
+              <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-amber-900 mb-1">
+                Motivo Aparente do Choro
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['Fome', 'Sono', 'Gases', 'Cólica', 'Colo', 'Calor', 'Frio', 'Trocar Fralda'] as const).map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => setCryReason(reason)}
+                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer ${
+                      cryReason === reason
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white border-amber-200 text-amber-900 hover:bg-amber-100'
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

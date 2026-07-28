@@ -31,6 +31,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [userName, setUserName] = useState('');
+  const [userRole, setUserRole] = useState<'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor'>('Mãe');
   const [forgotEmail, setForgotEmail] = useState(currentEmail || '');
 
   // Optional Invite Code in Cadastro
@@ -244,7 +245,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     if (autoSession) {
       setSuccessMessage('Cadastro realizado com sucesso! Acessando sua conta...');
       setTimeout(() => {
-        onLogin(cleanEmail, userName.trim() || matchedInvite?.role, matchedInvite?.role, true);
+        onLogin(cleanEmail, userName.trim() || matchedInvite?.role, matchedInvite?.role || userRole, true);
       }, 800);
       return;
     }
@@ -521,6 +522,31 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       placeholder="Ex: João Silva"
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400 font-medium"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Seu Papel na Família
+                  </label>
+                  <div className="relative">
+                    <span className="material-symbols-outlined absolute left-3.5 top-3 text-slate-400 text-xl pointer-events-none">
+                      badge
+                    </span>
+                    <select
+                      value={userRole}
+                      onChange={(e) => setUserRole(e.target.value as any)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400 font-medium appearance-none cursor-pointer"
+                    >
+                      <option value="Mãe">Mãe</option>
+                      <option value="Pai">Pai</option>
+                      <option value="Avó/Avô">Avó / Avô</option>
+                      <option value="Babá">Babá</option>
+                      <option value="Outro Tutor">Outro Tutor</option>
+                    </select>
+                    <span className="material-symbols-outlined absolute right-3.5 top-3 text-slate-400 text-xl pointer-events-none">
+                      expand_more
+                    </span>
                   </div>
                 </div>
 

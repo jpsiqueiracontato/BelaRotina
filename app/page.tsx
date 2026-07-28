@@ -48,6 +48,8 @@ import {
   deleteFamilyInviteFromSupabase,
   deleteFamilyMemberFromSupabase,
   deleteMilkBottleFromSupabase,
+  fetchInviteByCodeFromSupabase,
+  getFamilyId,
   isSupabaseConfigured,
   loadAppDataFromSupabase,
   syncActivitiesToSupabase,
@@ -74,7 +76,7 @@ const ensureUserInMembersList = (
   if (!currUser.email) return members;
   const cleanEmail = currUser.email.toLowerCase();
 
-  const userRole = currUser.role || 'Mãe';
+  const userRole = currUser.role;
   const rawName = currUser.userName || cleanEmail.split('@')[0];
   const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
 
@@ -85,25 +87,29 @@ const ensureUserInMembersList = (
   );
 
   if (existsIndex === -1) {
+    const finalRole = userRole || 'Mãe';
     const newMember: FamilyMember = {
       id: 'fm_' + cleanEmail.replace(/[^a-zA-Z0-9]/g, '_'),
       userName: formattedName,
       email: cleanEmail,
-      role: userRole,
+      role: finalRole,
       isAdmin: currUser.isAdmin ?? true,
       status: 'ativo',
       joinedAt: new Date().toLocaleDateString('pt-BR'),
-      avatarBg: userRole === 'Pai' ? 'bg-blue-600' : 'bg-indigo-600',
+      avatarBg: finalRole === 'Pai' ? 'bg-blue-600' : 'bg-indigo-600',
     };
     return [newMember, ...members];
   } else {
     return members.map((m, idx) => {
       if (idx === existsIndex) {
+        const finalRole = userRole || m.role || 'Mãe';
+        const finalName = currUser.userName || m.userName || formattedName;
         return {
           ...m,
-          userName: formattedName,
+          userName: finalName,
           email: cleanEmail,
-          role: userRole,
+          role: finalRole,
+          avatarBg: finalRole === 'Pai' ? 'bg-blue-600' : (m.avatarBg || 'bg-indigo-600'),
         };
       }
       return m;
@@ -154,18 +160,8 @@ export default function Home() {
   useEffect(() => {
     const timer = setTimeout(async () => {
       try {
-        // Restore from localStorage first for fast UI render
-        const savedProfile = localStorage.getItem('bela_rotina_profile');
-        if (savedProfile) {
-          const parsed: BabyProfile = JSON.parse(savedProfile);
-          parsed.ageLabel = calculateExactAge(parsed.birthDate);
-          setProfile(parsed);
-        }
-
         const savedUserProfile = localStorage.getItem('bela_rotina_user_profile');
-        if (savedUserProfile) {
-          setUserProfile(JSON.parse(savedUserProfile));
-        }
+        let activeUser: UserProfile = savedUserProfile ? JSON.parse(savedUserProfile) : INITIAL_USER_PROFILE;
 
         const savedAuth = localStorage.getItem('bela_rotina_is_authenticated');
         if (savedAuth !== null) {
@@ -174,27 +170,36 @@ export default function Home() {
           setIsAuthenticated(false);
         }
 
-        const savedActivities = localStorage.getItem('bela_rotina_activities');
+        const familyId = getFamilyId(activeUser);
+
+        // Restore from localStorage first for fast UI render
+        const savedProfile = localStorage.getItem(`bela_rotina_profile_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_profile') : null);
+        if (savedProfile) {
+          const parsed: BabyProfile = JSON.parse(savedProfile);
+          parsed.ageLabel = calculateExactAge(parsed.birthDate);
+          setProfile(parsed);
+        }
+
+        setUserProfile(activeUser);
+
+        const savedActivities = localStorage.getItem(`bela_rotina_activities_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_activities') : null);
         if (savedActivities) setActivities(JSON.parse(savedActivities));
 
-        const savedMilk = localStorage.getItem('bela_rotina_milk');
+        const savedMilk = localStorage.getItem(`bela_rotina_milk_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_milk') : null);
         if (savedMilk) setMilkBottles(JSON.parse(savedMilk));
 
-        const savedMilestones = localStorage.getItem('bela_rotina_milestones');
+        const savedMilestones = localStorage.getItem(`bela_rotina_milestones_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_milestones') : null);
         if (savedMilestones) setMilestones(JSON.parse(savedMilestones));
 
-        const savedMembers = localStorage.getItem('bela_rotina_family_members');
-        if (savedMembers) setFamilyMembers(JSON.parse(savedMembers));
+        const savedMembers = localStorage.getItem(`bela_rotina_family_members_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_family_members') : null);
+        let loadedMembers: FamilyMember[] = savedMembers ? JSON.parse(savedMembers) : INITIAL_FAMILY_MEMBERS;
 
-        const savedInvites = localStorage.getItem('bela_rotina_family_invites');
+        const savedInvites = localStorage.getItem(`bela_rotina_family_invites_${familyId}`) || (familyId === 'default' ? localStorage.getItem('bela_rotina_family_invites') : null);
         if (savedInvites) setFamilyInvites(JSON.parse(savedInvites));
-
-        let activeUser = savedUserProfile ? JSON.parse(savedUserProfile) : INITIAL_USER_PROFILE;
-        let loadedMembers = savedMembers ? JSON.parse(savedMembers) : INITIAL_FAMILY_MEMBERS;
 
         // Attempt Supabase fetch if credentials exist
         if (isSupabaseConfigured()) {
-          const supabaseData = await loadAppDataFromSupabase();
+          const supabaseData = await loadAppDataFromSupabase(familyId);
           if (supabaseData) {
             if (supabaseData.profile) setProfile((prev) => ({ ...prev, ...supabaseData.profile! }));
             if (supabaseData.familyMembers && supabaseData.familyMembers.length > 0) {
@@ -204,6 +209,26 @@ export default function Home() {
             if (supabaseData.activities) setActivities(supabaseData.activities);
             if (supabaseData.milkBottles) setMilkBottles(supabaseData.milkBottles);
             if (supabaseData.milestones) setMilestones(supabaseData.milestones);
+          }
+        }
+
+        // If loadedMembers has a member record for activeUser.email, sync activeUser.role and activeUser.userName with it
+        if (activeUser.email) {
+          const activeEmailClean = activeUser.email.toLowerCase();
+          const matchMem = loadedMembers.find(
+            (m) => m.email.toLowerCase() === activeEmailClean
+          );
+          if (matchMem) {
+            if (matchMem.role && matchMem.role !== activeUser.role) {
+              activeUser = { ...activeUser, role: matchMem.role };
+            }
+            if (matchMem.userName && matchMem.userName !== activeUser.userName) {
+              activeUser = { ...activeUser, userName: matchMem.userName };
+            }
+            setUserProfile(activeUser);
+            try {
+              localStorage.setItem('bela_rotina_user_profile', JSON.stringify(activeUser));
+            } catch (e) {}
           }
         }
 
@@ -222,13 +247,14 @@ export default function Home() {
   // Save changes to localStorage & Supabase after initial client load
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_profile', JSON.stringify(profile));
+      localStorage.setItem(`bela_rotina_profile_${familyId}`, JSON.stringify(profile));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncBabyProfileToSupabase(profile);
+      syncBabyProfileToSupabase(profile, familyId);
     }
-  }, [profile, isLoaded]);
+  }, [profile, userProfile, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -239,61 +265,67 @@ export default function Home() {
 
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_activities', JSON.stringify(activities));
+      localStorage.setItem(`bela_rotina_activities_${familyId}`, JSON.stringify(activities));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncActivitiesToSupabase(activities);
+      syncActivitiesToSupabase(activities, familyId);
     }
-  }, [activities, isLoaded]);
+  }, [activities, userProfile, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_milk', JSON.stringify(milkBottles));
+      localStorage.setItem(`bela_rotina_milk_${familyId}`, JSON.stringify(milkBottles));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncMilkBottlesToSupabase(milkBottles);
+      syncMilkBottlesToSupabase(milkBottles, familyId);
     }
-  }, [milkBottles, isLoaded]);
+  }, [milkBottles, userProfile, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_milestones', JSON.stringify(milestones));
+      localStorage.setItem(`bela_rotina_milestones_${familyId}`, JSON.stringify(milestones));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncMilestonesToSupabase(milestones);
+      syncMilestonesToSupabase(milestones, familyId);
     }
-  }, [milestones, isLoaded]);
+  }, [milestones, userProfile, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_family_members', JSON.stringify(familyMembers));
+      localStorage.setItem(`bela_rotina_family_members_${familyId}`, JSON.stringify(familyMembers));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncFamilyMembersToSupabase(familyMembers);
+      syncFamilyMembersToSupabase(familyMembers, familyId);
     }
-  }, [familyMembers, isLoaded]);
+  }, [familyMembers, userProfile, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
+    const familyId = getFamilyId(userProfile);
     try {
-      localStorage.setItem('bela_rotina_family_invites', JSON.stringify(familyInvites));
+      localStorage.setItem(`bela_rotina_family_invites_${familyId}`, JSON.stringify(familyInvites));
     } catch (e) {}
     if (isSupabaseConfigured()) {
-      syncFamilyInvitesToSupabase(familyInvites);
+      syncFamilyInvitesToSupabase(familyInvites, familyId);
     }
-  }, [familyInvites, isLoaded]);
+  }, [familyInvites, userProfile, isLoaded]);
 
   // Real-time background sync with Supabase for multi-tutor mirror view (polls every 5s)
   useEffect(() => {
     if (!isLoaded || !isAuthenticated || !isSupabaseConfigured()) return;
+    const familyId = getFamilyId(userProfile);
 
     const syncInterval = setInterval(async () => {
       try {
-        const supabaseData = await loadAppDataFromSupabase();
+        const supabaseData = await loadAppDataFromSupabase(familyId);
         if (supabaseData) {
           if (supabaseData.profile) {
             setProfile((prev) => {
@@ -329,13 +361,14 @@ export default function Home() {
 
   const handleManualSupabaseSync = async () => {
     if (!isSupabaseConfigured()) return;
+    const familyId = getFamilyId(userProfile);
     await Promise.all([
-      syncBabyProfileToSupabase(profile),
-      syncActivitiesToSupabase(activities),
-      syncMilkBottlesToSupabase(milkBottles),
-      syncMilestonesToSupabase(milestones),
-      syncFamilyMembersToSupabase(familyMembers),
-      syncFamilyInvitesToSupabase(familyInvites),
+      syncBabyProfileToSupabase(profile, familyId),
+      syncActivitiesToSupabase(activities, familyId),
+      syncMilkBottlesToSupabase(milkBottles, familyId),
+      syncMilestonesToSupabase(milestones, familyId),
+      syncFamilyMembersToSupabase(familyMembers, familyId),
+      syncFamilyInvitesToSupabase(familyInvites, familyId),
     ]);
   };
 
@@ -466,9 +499,11 @@ export default function Home() {
       );
     }
 
+    const currentFamilyId = getFamilyId(userProfile);
     const code = generate10DigitCode();
     const newInvite: FamilyInvite = {
       id: 'inv_' + Date.now(),
+      familyId: currentFamilyId,
       email: cleanEmail,
       role,
       code,
@@ -480,7 +515,7 @@ export default function Home() {
     setFamilyInvites(updatedInvites);
 
     if (isSupabaseConfigured()) {
-      syncFamilyInvitesToSupabase(updatedInvites);
+      syncFamilyInvitesToSupabase(updatedInvites, currentFamilyId);
     }
 
     return newInvite;
@@ -504,6 +539,7 @@ export default function Home() {
       return false;
     }
 
+    const targetFamilyId = foundInvite.familyId || 'default';
     const memberEmail = userEmail ? userEmail.trim().toLowerCase() : foundInvite.email;
 
     // Create member
@@ -512,6 +548,7 @@ export default function Home() {
 
     const newMember: FamilyMember = {
       id: 'fm_' + Date.now(),
+      familyId: targetFamilyId,
       userName: name || foundInvite.role,
       email: memberEmail,
       role: foundInvite.role,
@@ -531,7 +568,7 @@ export default function Home() {
     setFamilyInvites(updatedInvites);
 
     if (isSupabaseConfigured()) {
-      syncFamilyMembersToSupabase(updatedMembers);
+      syncFamilyMembersToSupabase(updatedMembers, targetFamilyId);
       deleteFamilyInviteFromSupabase(foundInvite.id);
     }
 
@@ -542,6 +579,7 @@ export default function Home() {
       role: foundInvite.role,
       password: password || '123456',
       isAdmin: false,
+      familyId: targetFamilyId,
     };
 
     setUserProfile(updatedUserProfile);
@@ -553,11 +591,12 @@ export default function Home() {
   };
 
   const handleDeleteFamilyMember = (id: string) => {
+    const familyId = getFamilyId(userProfile);
     const targetMember = familyMembers.find((m) => m.id === id);
     const updated = familyMembers.filter((m) => m.id !== id);
     setFamilyMembers(updated);
     try {
-      localStorage.setItem('bela_rotina_family_members', JSON.stringify(updated));
+      localStorage.setItem(`bela_rotina_family_members_${familyId}`, JSON.stringify(updated));
     } catch (e) {}
     if (isSupabaseConfigured()) {
       deleteFamilyMemberFromSupabase(id, targetMember?.email);
@@ -565,7 +604,12 @@ export default function Home() {
   };
 
   const handleDeleteInvite = (id: string) => {
-    setFamilyInvites((prev) => prev.filter((i) => i.id !== id));
+    const familyId = getFamilyId(userProfile);
+    const updated = familyInvites.filter((i) => i.id !== id);
+    setFamilyInvites(updated);
+    try {
+      localStorage.setItem(`bela_rotina_family_invites_${familyId}`, JSON.stringify(updated));
+    } catch (e) {}
     if (isSupabaseConfigured()) {
       deleteFamilyInviteFromSupabase(id);
     }
@@ -580,18 +624,19 @@ export default function Home() {
   };
 
   // Auth Handlers
-  const handleLogin = (
+  const handleLogin = async (
     email: string,
     userName?: string,
     role?: 'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor',
     isNewAccount?: boolean
   ) => {
     setIsAuthenticated(true);
+    const cleanEmail = email.trim().toLowerCase();
 
     if (isNewAccount) {
-      const cleanEmail = email.trim().toLowerCase();
       const newRole = role || 'Mãe';
       const newUserName = userName || 'Tutor';
+      const newFamilyId = 'fam_' + cleanEmail.replace(/[^a-z0-9]/g, '_');
 
       const emptyProfile: BabyProfile = {
         name: '',
@@ -601,10 +646,12 @@ export default function Home() {
         weight: 0,
         height: 0,
         photoUrl: '',
+        familyId: newFamilyId,
       };
 
       const newFamilyMember: FamilyMember = {
         id: 'fm_' + Date.now(),
+        familyId: newFamilyId,
         userName: newUserName,
         email: cleanEmail,
         role: newRole,
@@ -617,8 +664,18 @@ export default function Home() {
       const cleanMilestones = INITIAL_MILESTONES.map((m) => ({
         ...m,
         completed: false,
+        familyId: newFamilyId,
       }));
 
+      const newLoggedUserProfile: UserProfile = {
+        userName: newUserName,
+        email: cleanEmail,
+        role: newRole,
+        isAdmin: true,
+        familyId: newFamilyId,
+      };
+
+      setUserProfile(newLoggedUserProfile);
       setProfile(emptyProfile);
       setActivities([]);
       setMilkBottles([]);
@@ -626,45 +683,117 @@ export default function Home() {
       setFamilyMembers([newFamilyMember]);
       setFamilyInvites([]);
 
-      setUserProfile({
-        userName: newUserName,
-        email: cleanEmail,
-        role: newRole,
-        isAdmin: true,
-      });
-
       try {
-        localStorage.setItem('bela_rotina_profile', JSON.stringify(emptyProfile));
-        localStorage.setItem('bela_rotina_activities', JSON.stringify([]));
-        localStorage.setItem('bela_rotina_milk', JSON.stringify([]));
-        localStorage.setItem('bela_rotina_milestones', JSON.stringify(cleanMilestones));
-        localStorage.setItem('bela_rotina_family_members', JSON.stringify([newFamilyMember]));
-        localStorage.setItem('bela_rotina_family_invites', JSON.stringify([]));
+        localStorage.setItem('bela_rotina_user_profile', JSON.stringify(newLoggedUserProfile));
+        localStorage.setItem(`bela_rotina_profile_${newFamilyId}`, JSON.stringify(emptyProfile));
+        localStorage.setItem(`bela_rotina_activities_${newFamilyId}`, JSON.stringify([]));
+        localStorage.setItem(`bela_rotina_milk_${newFamilyId}`, JSON.stringify([]));
+        localStorage.setItem(`bela_rotina_milestones_${newFamilyId}`, JSON.stringify(cleanMilestones));
+        localStorage.setItem(`bela_rotina_family_members_${newFamilyId}`, JSON.stringify([newFamilyMember]));
+        localStorage.setItem(`bela_rotina_family_invites_${newFamilyId}`, JSON.stringify([]));
       } catch (e) {}
 
       if (isSupabaseConfigured()) {
-        syncBabyProfileToSupabase(emptyProfile);
-        syncActivitiesToSupabase([]);
-        syncMilkBottlesToSupabase([]);
-        syncMilestonesToSupabase(cleanMilestones);
-        syncFamilyMembersToSupabase([newFamilyMember]);
-        syncFamilyInvitesToSupabase([]);
+        syncBabyProfileToSupabase(emptyProfile, newFamilyId);
+        syncActivitiesToSupabase([], newFamilyId);
+        syncMilkBottlesToSupabase([], newFamilyId);
+        syncMilestonesToSupabase(cleanMilestones, newFamilyId);
+        syncFamilyMembersToSupabase([newFamilyMember], newFamilyId);
+        syncFamilyInvitesToSupabase([], newFamilyId);
       }
     } else {
-      const cleanEmail = email.trim().toLowerCase();
-      const rawName = userName || cleanEmail.split('@')[0];
-      const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-      const selectedRole = role || 'Mãe';
+      const targetFamilyId = getFamilyId(null, cleanEmail);
+
+      let loadedProfile: BabyProfile | null = null;
+      let loadedMembers: FamilyMember[] = [];
+      let loadedInvites: FamilyInvite[] = [];
+      let loadedActs: ActivityItem[] = [];
+      let loadedBottles: MilkBottle[] = [];
+      let loadedMls: Milestone[] = INITIAL_MILESTONES;
+
+      try {
+        const savedProf = localStorage.getItem(`bela_rotina_profile_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_profile') : null);
+        if (savedProf) loadedProfile = JSON.parse(savedProf);
+
+        const savedMems = localStorage.getItem(`bela_rotina_family_members_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_family_members') : null);
+        if (savedMems) loadedMembers = JSON.parse(savedMems);
+
+        const savedInvs = localStorage.getItem(`bela_rotina_family_invites_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_family_invites') : null);
+        if (savedInvs) loadedInvites = JSON.parse(savedInvs);
+
+        const savedActs = localStorage.getItem(`bela_rotina_activities_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_activities') : null);
+        if (savedActs) loadedActs = JSON.parse(savedActs);
+
+        const savedMilk = localStorage.getItem(`bela_rotina_milk_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_milk') : null);
+        if (savedMilk) loadedBottles = JSON.parse(savedMilk);
+
+        const savedMls = localStorage.getItem(`bela_rotina_milestones_${targetFamilyId}`) || (targetFamilyId === 'default' ? localStorage.getItem('bela_rotina_milestones') : null);
+        if (savedMls) loadedMls = JSON.parse(savedMls);
+      } catch (e) {}
+
+      if (isSupabaseConfigured()) {
+        const supabaseData = await loadAppDataFromSupabase(targetFamilyId);
+        if (supabaseData) {
+          if (supabaseData.profile) loadedProfile = supabaseData.profile;
+          if (supabaseData.familyMembers && supabaseData.familyMembers.length > 0) loadedMembers = supabaseData.familyMembers;
+          if (supabaseData.familyInvites) loadedInvites = supabaseData.familyInvites;
+          if (supabaseData.activities) loadedActs = supabaseData.activities;
+          if (supabaseData.milkBottles) loadedBottles = supabaseData.milkBottles;
+          if (supabaseData.milestones) loadedMls = supabaseData.milestones;
+        }
+      }
+
+      // Check existing user profile in localStorage or loadedMembers
+      let existingSavedUser: UserProfile | null = null;
+      try {
+        const savedUserStr = localStorage.getItem('bela_rotina_user_profile');
+        if (savedUserStr) {
+          const parsed = JSON.parse(savedUserStr);
+          if (parsed.email && parsed.email.toLowerCase() === cleanEmail) {
+            existingSavedUser = parsed;
+          }
+        }
+      } catch (e) {}
+
+      const existingMember = loadedMembers.find((m) => m.email.toLowerCase() === cleanEmail);
+
+      const preservedRole = role || existingMember?.role || existingSavedUser?.role || 'Mãe';
+      const preservedName = userName || existingMember?.userName || existingSavedUser?.userName || cleanEmail.split('@')[0];
+      const formattedName = preservedName.charAt(0).toUpperCase() + preservedName.slice(1);
 
       const loggedUserProfile: UserProfile = {
         userName: formattedName,
         email: cleanEmail,
-        role: selectedRole,
+        role: preservedRole,
         isAdmin: true,
+        familyId: targetFamilyId,
       };
 
       setUserProfile(loggedUserProfile);
-      setFamilyMembers((prevMembers) => ensureUserInMembersList(loggedUserProfile, prevMembers));
+
+      if (!loadedProfile) {
+        loadedProfile = {
+          name: '',
+          fullName: '',
+          ageLabel: 'Informe a data de nascimento',
+          birthDate: '',
+          weight: 0,
+          height: 0,
+          photoUrl: '',
+          familyId: targetFamilyId,
+        };
+      } else {
+        loadedProfile.ageLabel = calculateExactAge(loadedProfile.birthDate);
+      }
+
+      const finalMembers = ensureUserInMembersList(loggedUserProfile, loadedMembers);
+
+      setProfile(loadedProfile);
+      setFamilyMembers(finalMembers);
+      setFamilyInvites(loadedInvites);
+      setActivities(loadedActs);
+      setMilkBottles(loadedBottles);
+      setMilestones(loadedMls);
     }
 
     try {

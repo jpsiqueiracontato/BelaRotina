@@ -34,10 +34,10 @@ export const FinishActiveModal: React.FC<FinishActiveModalProps> = ({
     const durationMinutes = calculateMinutesBetween(startD, startT, nowEndDate, nowEndTime);
     const durText = formatDuration(durationMinutes);
 
-    let title = isSleep ? 'Acordou / Soneca' : 'Sessão de Choro';
+    let title = isSleep ? 'Acordou / Soneca' : `Sessão de Choro (${cryReason})`;
     let details = isSleep
       ? `Dormiu por ${durText} (das ${startT} às ${nowEndTime}).`
-      : `Chorou por ${durText} (das ${startT} às ${nowEndTime}). Motivo: ${cryReason}.`;
+      : `Chorou por ${durText} (das ${startT} às ${nowEndTime}). Motivo aparente: ${cryReason}.`;
 
     onFinish(activity.id, {
       inProgress: false,

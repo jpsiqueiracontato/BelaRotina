@@ -22,11 +22,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
 }) => {
   const [type, setType] = useState<ActivityItem['type']>(initialType);
   const [prevInitialType, setPrevInitialType] = useState<ActivityItem['type']>(initialType);
-
-  if (prevInitialType !== initialType) {
-    setPrevInitialType(initialType);
-    setType(initialType);
-  }
+  const [prevIsOpen, setPrevIsOpen] = useState<boolean>(isOpen);
 
   // Common Date & Time states
   const [startDateStr, setStartDateStr] = useState<string>(() => getBrasiliaNow().dateStr);
@@ -53,6 +49,32 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
   // Notes
   const [details, setDetails] = useState<string>('');
 
+  if (prevInitialType !== initialType) {
+    setPrevInitialType(initialType);
+    setType(initialType);
+  }
+
+  // Reset form cleanly during render when modal opens
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      const brNow = getBrasiliaNow();
+      setStartDateStr(brNow.dateStr);
+      setStartTime(brNow.timeStr);
+      setEndDateStr(brNow.dateStr);
+      setEndTime(brNow.timeStr);
+      setSleepMode('dormiu_agora');
+      setFeedType('esquerdo');
+      setBottleMilkType('materno');
+      setAmountMl(120);
+      setDiaperCondition('molhada');
+      setPoopLevel('2 - Médio');
+      setCryMode('comecou_agora');
+      setCryReason('Fome');
+      setDetails(''); // Always start blank on open
+    }
+  }
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -72,8 +94,9 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       finalStartTime = brNow.timeStr;
     }
 
+    const cleanUserDetails = details.trim();
     let title = '';
-    let formattedDetails = details;
+    let formattedDetails = '';
     let durationMinutes: number | undefined = undefined;
     let inProgress = false;
 
@@ -82,13 +105,15 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
     if (type === 'sono') {
       if (sleepMode === 'dormiu_agora') {
         title = 'Sono em andamento';
-        formattedDetails = formattedDetails || `Dormiu às ${finalStartTime} (em andamento)`;
+        const baseMsg = `Dormiu às ${finalStartTime} (em andamento)`;
+        formattedDetails = cleanUserDetails ? `${baseMsg}. Obs: ${cleanUserDetails}` : baseMsg;
         inProgress = true;
       } else {
         durationMinutes = calculateMinutesBetween(finalStartDate, finalStartTime, finalEndDate, finalEndTime);
         const durText = formatDuration(durationMinutes);
         title = 'Acordou / Soneca';
-        formattedDetails = formattedDetails || `Dormiu por ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        const baseMsg = `Dormiu por ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
       }
     } else if (type === 'mamada') {
       durationMinutes = calculateMinutesBetween(finalStartDate, finalStartTime, finalEndDate, finalEndTime);
@@ -97,14 +122,13 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       if (feedType === 'mamadeira') {
         const milkLabel = bottleMilkType === 'materno' ? 'Leite Materno' : 'Aptamil';
         title = `Amamentação (Mamadeira - ${milkLabel})`;
-        formattedDetails =
-          formattedDetails ||
-          `Mamadeira: ${amountMl}ml de ${milkLabel}. Duração: ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        const baseMsg = `Mamadeira: ${amountMl}ml de ${milkLabel}. Duração: ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
       } else {
         const sideText = feedType === 'esquerdo' ? 'Peito Esquerdo' : 'Peito Direito';
         title = `Amamentação (${sideText})`;
-        formattedDetails =
-          formattedDetails || `${sideText}. Duração: ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        const baseMsg = `${sideText}. Duração: ${durText} (das ${finalStartTime} às ${finalEndTime}).`;
+        formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
       }
     } else if (type === 'fralda') {
       const conditionLabels = {
@@ -114,32 +138,32 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
         misto: 'Molhada + Suja',
       };
       const label = conditionLabels[diaperCondition];
-      title = `Troca de Fralda (${label})`;
       const hasPoop = diaperCondition === 'suja' || diaperCondition === 'misto';
-      formattedDetails =
-        formattedDetails ||
-        `Fralda ${label}${hasPoop ? ` (Nível: ${poopLevel})` : ''} às ${finalStartTime}.`;
+      const poopShort = hasPoop ? ` (Nível ${poopLevel.split(' ')[0]})` : '';
+
+      title = `Troca de Fralda (${label}${poopShort})`;
+      const diaperSummary = `Fralda ${label}${hasPoop ? ` (Nível: ${poopLevel})` : ''} às ${finalStartTime}.`;
+      formattedDetails = cleanUserDetails ? `${diaperSummary} Obs: ${cleanUserDetails}` : diaperSummary;
     } else if (type === 'choro') {
       if (cryMode === 'comecou_agora') {
-        title = 'Choro em andamento';
-        formattedDetails =
-          formattedDetails ||
-          `Começou a chorar às ${finalStartTime} (em andamento). Motivo provável: ${cryReason}.`;
+        title = `Choro em andamento (${cryReason})`;
+        const baseMsg = `Começou a chorar às ${finalStartTime} (em andamento). Motivo aparente: ${cryReason}.`;
+        formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
         inProgress = true;
       } else {
         durationMinutes = calculateMinutesBetween(finalStartDate, finalStartTime, finalEndDate, finalEndTime);
         const durText = formatDuration(durationMinutes);
-        title = 'Sessão de Choro';
-        formattedDetails =
-          formattedDetails ||
-          `Chorou por ${durText} (das ${finalStartTime} às ${finalEndTime}). Motivo provável: ${cryReason}.`;
+        title = `Sessão de Choro (${cryReason})`;
+        const baseMsg = `Chorou por ${durText} (das ${finalStartTime} às ${finalEndTime}). Motivo aparente: ${cryReason}.`;
+        formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
       }
     } else if (type === 'leite') {
       title = 'Extração de Leite';
-      formattedDetails = formattedDetails || `${amountMl}ml de leite materno extraído.`;
+      const baseMsg = `${amountMl}ml de leite materno extraído.`;
+      formattedDetails = cleanUserDetails ? `${baseMsg} Obs: ${cleanUserDetails}` : baseMsg;
     } else {
       title = 'Outro Registro';
-      formattedDetails = formattedDetails || 'Registro de rotina.';
+      formattedDetails = cleanUserDetails || 'Registro de rotina.';
     }
 
     onAdd({
@@ -172,6 +196,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       cryReason: type === 'choro' ? cryReason : undefined,
     });
 
+    setDetails('');
     onClose();
   };
 

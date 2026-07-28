@@ -2,6 +2,7 @@ export type TabType = 'inicio' | 'agenda' | 'baba' | 'estoque' | 'dados' | 'perf
 
 export interface ActivityItem {
   id: string;
+  familyId?: string;
   type: 'mamada' | 'sono' | 'fralda' | 'choro' | 'leite' | 'extracao' | 'outro';
   title: string;
   details: string;
@@ -27,6 +28,7 @@ export interface ActivityItem {
 
 export interface MilkBottle {
   id: string;
+  familyId?: string;
   name?: string;
   milkType?: 'materno' | 'aptamil';
   volumeMl: number;
@@ -37,6 +39,7 @@ export interface MilkBottle {
 
 export interface Milestone {
   id: string;
+  familyId?: string;
   title: string;
   statusText: string;
   completed: boolean;
@@ -45,6 +48,7 @@ export interface Milestone {
 
 export interface FamilyMember {
   id: string;
+  familyId?: string;
   userName: string;
   email: string;
   role: 'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor';
@@ -56,6 +60,7 @@ export interface FamilyMember {
 
 export interface FamilyInvite {
   id: string;
+  familyId?: string;
   email: string;
   role: 'Mãe' | 'Pai' | 'Avó/Avô' | 'Babá' | 'Outro Tutor';
   code: string;
@@ -69,6 +74,7 @@ export interface UserProfile {
   email?: string;
   password?: string;
   isAdmin?: boolean;
+  familyId?: string;
 }
 
 export interface BabyProfile {
@@ -79,6 +85,7 @@ export interface BabyProfile {
   weight: number; // in kg
   height: number; // in cm
   photoUrl: string;
+  familyId?: string;
 }
 
 export interface DailyStats {

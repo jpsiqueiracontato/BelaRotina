@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ActivityItem } from '@/lib/types';
 import { BabyBottleIcon, BabyDiaperIcon, BreastPumpIcon } from '@/components/icons/BabyIcons';
-import { formatDateToInput, getBrasiliaNow, to24hTime } from '@/lib/utils';
+import { formatDateToInput, getBrasiliaNow, to24hTime, formatDuration } from '@/lib/utils';
 
 function dateToIsoLocal(d: Date): string {
   const y = d.getFullYear();
@@ -49,11 +49,11 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const isToday = selectedDateIso === todayIso;
 
   const getAgendaDisplayTitle = (act: ActivityItem): string => {
-    if (act.type === 'sono') return 'Sono';
-    if (act.type === 'mamada') return 'Amamentação';
-    if (act.type === 'leite' || act.type === 'extracao') return 'Extração de Leite';
-    if (act.type === 'fralda') return 'Troca de Fralda';
-    if (act.type === 'choro') return 'Choro';
+    if (act.type === 'sono') return act.title || 'Sono';
+    if (act.type === 'mamada') return act.title || 'Amamentação';
+    if (act.type === 'leite' || act.type === 'extracao') return act.title || 'Extração de Leite';
+    if (act.type === 'fralda') return act.title || 'Troca de Fralda';
+    if (act.type === 'choro') return act.title || 'Sessão de Choro';
     return act.title;
   };
 
@@ -452,7 +452,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               {processedEvents.map(({ act, startMin, endMin, col, totalCols }) => {
                 const style = getActivityStyle(act.type);
                 const top = startMin; // 1px = 1 min
-                const height = Math.max(endMin - startMin, 28);
+                const height = Math.max(endMin - startMin, 40);
                 const widthPercent = 100 / totalCols;
                 const leftPercent = col * widthPercent;
 
@@ -463,7 +463,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                   <div
                     key={act.id}
                     onClick={() => onEditActivity(act)}
-                    className={`absolute rounded-xl p-2.5 overflow-hidden transition-all duration-150 hover:shadow-md hover:z-30 cursor-pointer shadow-2xs border ${style.bg} ${style.border} ${style.text}`}
+                    className={`absolute rounded-xl p-2 overflow-hidden transition-all duration-150 hover:shadow-md hover:z-30 cursor-pointer shadow-2xs border ${style.bg} ${style.border} ${style.text}`}
                     style={{
                       top: `${top}px`,
                       height: `${height}px`,
@@ -473,35 +473,50 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                     title={`${getAgendaDisplayTitle(act)} (${start24}${end24 ? ` - ${end24}` : ''})`}
                   >
                     {act.type === 'sono' ? (
-                      <div className="h-full w-full flex items-center justify-center relative p-1">
-                        <span
-                          className="material-symbols-outlined text-indigo-800 dark:text-indigo-200 select-none"
-                          style={{
-                            fontSize: `${Math.min(Math.max(height * 0.45, 18), 32)}px`,
-                            fontVariationSettings: "'FILL' 1",
-                          }}
-                        >
-                          bedtime
-                        </span>
+                      <div className="h-full w-full flex items-center justify-between relative p-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="material-symbols-outlined text-indigo-800 dark:text-indigo-200 select-none shrink-0"
+                            style={{
+                              fontSize: `${Math.min(Math.max(height * 0.45, 18), 28)}px`,
+                              fontVariationSettings: "'FILL' 1",
+                            }}
+                          >
+                            bedtime
+                          </span>
+                          <div className="flex flex-col text-[10px] leading-tight font-bold text-indigo-900 dark:text-indigo-100 font-mono">
+                            <span>{start24}{end24 ? ` - ${end24}` : ''}</span>
+                            {act.durationMinutes ? (
+                              <span className="text-[9px] opacity-80 font-sans font-bold">({formatDuration(act.durationMinutes)})</span>
+                            ) : act.inProgress ? (
+                              <span className="text-[9px] text-amber-600 font-bold">Dormindo</span>
+                            ) : null}
+                          </div>
+                        </div>
                         {act.inProgress && (
-                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
                         )}
                       </div>
                     ) : (
                       <>
                         <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <div className="flex items-center justify-center shrink-0">
-                            {act.type === 'mamada' ? (
-                              <BabyBottleIcon size={20} />
-                            ) : act.type === 'leite' || act.type === 'extracao' ? (
-                              <BreastPumpIcon size={20} />
-                            ) : act.type === 'fralda' ? (
-                              <BabyDiaperIcon size={20} />
-                            ) : (
-                              <span className="material-symbols-outlined text-lg shrink-0">
-                                {style.icon}
-                              </span>
-                            )}
+                          <div className="flex items-center gap-1 min-w-0">
+                            <div className="flex items-center justify-center shrink-0">
+                              {act.type === 'mamada' ? (
+                                <BabyBottleIcon size={18} />
+                              ) : act.type === 'leite' || act.type === 'extracao' ? (
+                                <BreastPumpIcon size={18} />
+                              ) : act.type === 'fralda' ? (
+                                <BabyDiaperIcon size={18} />
+                              ) : (
+                                <span className="material-symbols-outlined text-base shrink-0">
+                                  {style.icon}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] font-extrabold truncate leading-tight">
+                              {getAgendaDisplayTitle(act)}
+                            </span>
                           </div>
 
                           {act.inProgress && (
@@ -509,16 +524,27 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 text-[11px] font-semibold opacity-90 font-mono">
-                          <span>{start24}</span>
-                          {end24 && <span>- {end24}</span>}
+                        <div className="flex flex-wrap items-center gap-1 text-[10px] font-semibold opacity-90">
+                          <span className="font-mono font-bold">{start24}{end24 ? ` - ${end24}` : ''}</span>
                           {act.durationMinutes ? (
-                            <span className="opacity-75 font-sans text-[10px]">({act.durationMinutes}m)</span>
+                            <span className="bg-black/10 px-1 py-0.2 rounded font-sans font-bold">
+                              {formatDuration(act.durationMinutes)}
+                            </span>
                           ) : null}
+                          {act.cryReason && (
+                            <span className="bg-amber-500/20 text-amber-950 dark:text-amber-100 px-1 py-0.2 rounded font-bold">
+                              {act.cryReason}
+                            </span>
+                          )}
+                          {act.poopLevel && (
+                            <span className="bg-amber-600/20 text-amber-950 dark:text-amber-100 px-1 py-0.2 rounded font-bold">
+                              Nível {act.poopLevel.split(' ')[0]}
+                            </span>
+                          )}
                         </div>
 
-                        {height > 50 && act.details && (
-                          <p className="text-[11px] opacity-80 line-clamp-2 mt-1 leading-snug font-sans">
+                        {height > 55 && act.details && (
+                          <p className="text-[10px] opacity-80 line-clamp-2 mt-1 leading-tight font-sans border-t border-black/5 pt-0.5">
                             {act.details}
                           </p>
                         )}
@@ -596,10 +622,86 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                     </div>
 
                     <div className="flex-grow bg-white rounded-3xl p-4 border border-surface-container/60 shadow-2xs hover:shadow-md transition-shadow relative">
-                      <div className="flex justify-between items-start mb-1">
-                        <h3 className="font-label-md text-sm font-bold text-primary">
-                          {getAgendaDisplayTitle(act)}
-                        </h3>
+                      <div className="flex justify-between items-start mb-1.5">
+                        <div className="flex flex-col gap-1">
+                          <h3 className="font-label-md text-sm font-bold text-primary">
+                            {getAgendaDisplayTitle(act)}
+                          </h3>
+
+                          {/* Badges row for Fralda, Choro, Sono, Mamada */}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {/* Fralda Badges */}
+                            {act.type === 'fralda' && (
+                              <>
+                                {(act.diaperCondition || act.diaperType) && (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                                    <span className="material-symbols-outlined text-xs">water_drop</span>
+                                    {act.diaperCondition === 'vazia'
+                                      ? 'Fralda Vazia'
+                                      : act.diaperCondition === 'molhada' || act.diaperType === 'xixi'
+                                      ? 'Fralda Molhada'
+                                      : act.diaperCondition === 'suja' || act.diaperType === 'coco'
+                                      ? 'Fralda Suja'
+                                      : 'Fralda Molhada + Suja'}
+                                  </span>
+                                )}
+                                {act.poopLevel && (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                                    <span className="material-symbols-outlined text-xs">sanitizer</span>
+                                    Nível: {act.poopLevel}
+                                  </span>
+                                )}
+                              </>
+                            )}
+
+                            {/* Choro Badges */}
+                            {act.type === 'choro' && (
+                              <>
+                                {act.cryReason && (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                                    <span className="material-symbols-outlined text-xs">help_outline</span>
+                                    Motivo: {act.cryReason}
+                                  </span>
+                                )}
+                                {act.durationMinutes ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800 border border-red-200">
+                                    <span className="material-symbols-outlined text-xs">timer</span>
+                                    Duração: {formatDuration(act.durationMinutes)}
+                                  </span>
+                                ) : act.inProgress ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white animate-pulse">
+                                    Em andamento
+                                  </span>
+                                ) : null}
+                              </>
+                            )}
+
+                            {/* Sono Badges */}
+                            {act.type === 'sono' && (
+                              <>
+                                {act.durationMinutes ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">
+                                    <span className="material-symbols-outlined text-xs">schedule</span>
+                                    Duração: {formatDuration(act.durationMinutes)}
+                                  </span>
+                                ) : act.inProgress ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-900 text-white animate-pulse">
+                                    Dormindo
+                                  </span>
+                                ) : null}
+                              </>
+                            )}
+
+                            {/* Mamada Badges */}
+                            {act.type === 'mamada' && act.durationMinutes && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-900 border border-rose-200">
+                                <span className="material-symbols-outlined text-xs">timer</span>
+                                Duração: {formatDuration(act.durationMinutes)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => onEditActivity(act)}
@@ -611,7 +713,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         </div>
                       </div>
 
-                      <p className="font-body-md text-xs text-on-surface-variant leading-relaxed">
+                      <p className="font-body-md text-xs text-on-surface-variant leading-relaxed pt-1.5 border-t border-slate-100">
                         {act.details}
                       </p>
                     </div>
