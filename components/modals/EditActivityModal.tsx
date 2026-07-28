@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { ActivityItem } from '@/lib/types';
-import { calculateMinutesBetween, formatDuration, formatTime12h, getBrasiliaNow } from '@/lib/utils';
+import { calculateMinutesBetween, formatDuration, formatTime12h, getBrasiliaNow, to24hTime } from '@/lib/utils';
 
 interface EditActivityModalProps {
   isOpen: boolean;
@@ -19,7 +19,7 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
   onSave,
   onDelete,
 }) => {
-  const [prevActivityId, setPrevActivityId] = useState<string | null>(null);
+  const [prevModalKey, setPrevModalKey] = useState<string>('');
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [startDateStr, setStartDateStr] = useState('');
@@ -32,15 +32,23 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
   const [poopLevel, setPoopLevel] = useState<'1 - Pouco' | '2 - Médio' | '3 - Muito' | '4 - Bomba' | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  if (activity && activity.id !== prevActivityId) {
-    setPrevActivityId(activity.id);
+  const modalKey = isOpen && activity ? `${isOpen}_${activity.id}_${activity.startTime || activity.time}_${activity.endTime}_${activity.startDateStr || activity.dateStr}_${activity.endDateStr}` : '';
+
+  if (isOpen && activity && modalKey && modalKey !== prevModalKey) {
+    setPrevModalKey(modalKey);
     setTitle(activity.title || '');
     setDetails(activity.details || '');
     const brNow = getBrasiliaNow();
-    setStartDateStr(activity.startDateStr || activity.dateStr || brNow.dateStr);
-    setStartTime(activity.startTime || '12:00');
-    setEndDateStr(activity.endDateStr || activity.dateStr || brNow.dateStr);
-    setEndTime(activity.endTime || '12:00');
+
+    const startD = activity.startDateStr || activity.dateStr || brNow.dateStr;
+    const startT = activity.startTime ? to24hTime(activity.startTime) : (activity.time ? to24hTime(activity.time) : brNow.timeStr);
+    const endD = activity.endDateStr || startD;
+    const endT = activity.endTime ? to24hTime(activity.endTime) : (activity.inProgress ? brNow.timeStr : startT);
+
+    setStartDateStr(startD);
+    setStartTime(startT);
+    setEndDateStr(endD);
+    setEndTime(endT);
     setInProgress(!!activity.inProgress);
     setCryReason(activity.cryReason);
     setDiaperCondition(activity.diaperCondition);
@@ -50,25 +58,55 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
 
   if (!isOpen || !activity) return null;
 
+  const cleanStartT = to24hTime(startTime);
+  const cleanEndT = to24hTime(endTime);
+  const liveDurationMinutes = (!inProgress && startDateStr && cleanStartT && endDateStr && cleanEndT)
+    ? calculateMinutesBetween(startDateStr, cleanStartT, endDateStr, cleanEndT)
+    : undefined;
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
 
     let durationMinutes: number | undefined = undefined;
-    if (!inProgress && startDateStr && startTime && endDateStr && endTime) {
-      durationMinutes = calculateMinutesBetween(startDateStr, startTime, endDateStr, endTime);
+    if (!inProgress && startDateStr && cleanStartT && endDateStr && cleanEndT) {
+      durationMinutes = calculateMinutesBetween(startDateStr, cleanStartT, endDateStr, cleanEndT);
     }
 
-    const formattedTime = formatTime12h(startTime);
+    const formattedTime = formatTime12h(cleanStartT);
+
+    let updatedTimestamp = activity.timestamp;
+    if (startDateStr && cleanStartT) {
+      const parsedMs = new Date(`${startDateStr}T${cleanStartT}:00`).getTime();
+      if (!isNaN(parsedMs)) {
+        updatedTimestamp = parsedMs;
+      }
+    }
+
+    let updatedDetails = details;
+    if (
+      (!details || details.startsWith('Dormiu por ') || details.startsWith('Chorou por ')) &&
+      durationMinutes !== undefined &&
+      durationMinutes > 0
+    ) {
+      const durText = formatDuration(durationMinutes);
+      if (activity.type === 'sono') {
+        updatedDetails = `Dormiu por ${durText} (das ${cleanStartT} às ${cleanEndT}).`;
+      } else if (activity.type === 'choro') {
+        const reasonText = cryReason ? `. Motivo aparente: ${cryReason}` : '';
+        updatedDetails = `Chorou por ${durText} (das ${cleanStartT} às ${cleanEndT})${reasonText}.`;
+      }
+    }
 
     onSave(activity.id, {
       title,
-      details,
+      details: updatedDetails,
       dateStr: startDateStr,
       startDateStr,
-      startTime,
+      startTime: cleanStartT,
       endDateStr: inProgress ? undefined : endDateStr,
-      endTime: inProgress ? undefined : endTime,
+      endTime: inProgress ? undefined : cleanEndT,
       time: formattedTime,
+      timestamp: updatedTimestamp,
       inProgress,
       durationMinutes,
       relativeTime: inProgress ? 'Em andamento' : 'Editado',
@@ -247,29 +285,50 @@ export const EditActivityModal: React.FC<EditActivityModalProps> = ({
           </div>
 
           {!inProgress && (
-            <div className="grid grid-cols-2 gap-3 animate-in fade-in duration-150">
-              <div>
-                <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-on-surface-variant mb-1">
-                  Data de Término
-                </label>
-                <input
-                  type="date"
-                  value={endDateStr}
-                  onChange={(e) => setEndDateStr(e.target.value)}
-                  className="w-full bg-surface-container-low border border-surface-container rounded-2xl p-3 text-sm font-semibold text-primary"
-                />
+            <div className="space-y-3 animate-in fade-in duration-150">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-on-surface-variant mb-1">
+                    Data de Término
+                  </label>
+                  <input
+                    type="date"
+                    value={endDateStr}
+                    onChange={(e) => setEndDateStr(e.target.value)}
+                    className="w-full bg-surface-container-low border border-surface-container rounded-2xl p-3 text-sm font-semibold text-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-on-surface-variant mb-1">
+                    Hora de Término
+                  </label>
+                  <input
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="w-full bg-surface-container-low border border-surface-container rounded-2xl p-3 text-sm font-semibold text-primary"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block font-label-md text-xs uppercase font-bold tracking-wider text-on-surface-variant mb-1">
-                  Hora de Término
-                </label>
-                <input
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full bg-surface-container-low border border-surface-container rounded-2xl p-3 text-sm font-semibold text-primary"
-                />
-              </div>
+
+              {liveDurationMinutes !== undefined && liveDurationMinutes > 0 ? (
+                <div className="p-3 bg-indigo-50/80 border border-indigo-200/80 rounded-2xl flex items-center justify-between text-xs">
+                  <span className="font-bold text-indigo-900 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-base text-indigo-600">timer</span>
+                    Duração Calculada:
+                  </span>
+                  <span className="font-extrabold text-indigo-900 font-mono text-sm">
+                    {formatDuration(liveDurationMinutes)} ({liveDurationMinutes} min)
+                  </span>
+                </div>
+              ) : liveDurationMinutes !== undefined && liveDurationMinutes <= 0 ? (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between text-xs text-amber-900 font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-base text-amber-600">warning</span>
+                    A data/hora de término deve ser posterior ao início.
+                  </span>
+                </div>
+              ) : null}
             </div>
           )}
 

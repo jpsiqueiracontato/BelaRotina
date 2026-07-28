@@ -81,18 +81,10 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
     e.preventDefault();
 
     const brNow = getBrasiliaNow();
-    let finalStartDate = startDateStr || brNow.dateStr;
-    let finalStartTime = startTime || brNow.timeStr;
-    let finalEndDate = endDateStr || brNow.dateStr;
-    let finalEndTime = endTime || brNow.timeStr;
-
-    if (type === 'sono' && sleepMode === 'dormiu_agora') {
-      finalStartDate = brNow.dateStr;
-      finalStartTime = brNow.timeStr;
-    } else if (type === 'choro' && cryMode === 'comecou_agora') {
-      finalStartDate = brNow.dateStr;
-      finalStartTime = brNow.timeStr;
-    }
+    const finalStartDate = startDateStr || brNow.dateStr;
+    const finalStartTime = startTime || brNow.timeStr;
+    const finalEndDate = endDateStr || brNow.dateStr;
+    const finalEndTime = endTime || brNow.timeStr;
 
     const cleanUserDetails = details.trim();
     let title = '';
@@ -172,7 +164,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       details: formattedDetails,
       time: formattedTime,
       relativeTime: inProgress ? 'Em andamento' : 'Agora mesmo',
-      dateStr: startDateStr,
+      dateStr: finalStartDate,
       durationMinutes,
       amountMl: feedType === 'mamadeira' || type === 'leite' ? amountMl : undefined,
       diaperType:
@@ -185,10 +177,10 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
           : undefined,
       breastSide: type === 'mamada' && feedType !== 'mamadeira' ? feedType : undefined,
       inProgress,
-      startDateStr,
-      startTime,
-      endDateStr,
-      endTime,
+      startDateStr: finalStartDate,
+      startTime: finalStartTime,
+      endDateStr: finalEndDate,
+      endTime: finalEndTime,
       feedType: type === 'mamada' ? feedType : undefined,
       bottleMilkType: type === 'mamada' && feedType === 'mamadeira' ? bottleMilkType : undefined,
       diaperCondition: type === 'fralda' ? diaperCondition : undefined,
@@ -313,7 +305,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
                   }`}
                 >
                   <span className="material-symbols-outlined text-xl">play_circle</span>
-                  Dormiu Agora
+                  Está Dormindo Agora
                 </button>
 
                 <button
@@ -339,16 +331,31 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
                   <p>
                     Isso vai iniciar a contagem de sono na Agenda. O botão na tela inicial ficará em destaque (azul marinho escuro). Quando o bebê acordar, basta clicar no botão novamente!
                   </p>
-                  <div className="pt-2">
-                    <label className="block font-label-md text-[11px] uppercase font-bold text-indigo-900 mb-1">
-                      Hora de Início
-                    </label>
-                    <input
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full bg-white border border-indigo-200 rounded-xl p-2.5 text-indigo-950 font-bold text-sm"
-                    />
+                  <div className="pt-2 grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-label-md text-[10px] uppercase font-bold text-indigo-900 mb-1">
+                        Dia de Início
+                      </label>
+                      <input
+                        type="date"
+                        value={startDateStr}
+                        onChange={(e) => setStartDateStr(e.target.value)}
+                        className="w-full bg-white border border-indigo-200 rounded-xl p-2.5 text-indigo-950 font-bold text-xs"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-label-md text-[10px] uppercase font-bold text-indigo-900 mb-1">
+                        Hora de Início
+                      </label>
+                      <input
+                        type="time"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        className="w-full bg-white border border-indigo-200 rounded-xl p-2.5 text-indigo-950 font-bold text-xs"
+                        required
+                      />
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -741,7 +748,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
                   }`}
                 >
                   <span className="material-symbols-outlined text-xl">play_circle</span>
-                  Começou a Chorar Agora
+                  Está Chorando Agora
                 </button>
 
                 <button
@@ -801,16 +808,31 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
                   <p>
                     O botão na tela inicial ficará em vermelho escuro indicando choro em andamento. Ao parar de chorar, basta clicar no botão novamente!
                   </p>
-                  <div>
-                    <label className="block font-label-md text-[10px] uppercase font-bold text-red-900 mb-1">
-                      Hora de Início
-                    </label>
-                    <input
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full bg-white border border-red-200 rounded-xl p-2.5 text-red-950 font-bold text-sm"
-                    />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-label-md text-[10px] uppercase font-bold text-red-900 mb-1">
+                        Dia de Início
+                      </label>
+                      <input
+                        type="date"
+                        value={startDateStr}
+                        onChange={(e) => setStartDateStr(e.target.value)}
+                        className="w-full bg-white border border-red-200 rounded-xl p-2.5 text-red-950 font-bold text-xs"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-label-md text-[10px] uppercase font-bold text-red-900 mb-1">
+                        Hora de Início
+                      </label>
+                      <input
+                        type="time"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        className="w-full bg-white border border-red-200 rounded-xl p-2.5 text-red-950 font-bold text-xs"
+                        required
+                      />
+                    </div>
                   </div>
                 </div>
               ) : (

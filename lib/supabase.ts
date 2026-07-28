@@ -24,12 +24,13 @@ export function getSupabase(): SupabaseClient | null {
 export const SUPABASE_SQL_SCHEMA = `
 -- ===================================================
 -- SQL SCHEMA FOR BELA ROTINA (SUPABASE)
--- Run this script in your Supabase SQL Editor
+-- Execute este script no SQL Editor do seu Supabase
 -- ===================================================
 
 -- 1. Table: baby_profiles
 CREATE TABLE IF NOT EXISTS baby_profiles (
   id TEXT PRIMARY KEY DEFAULT 'default',
+  family_id TEXT,
   name TEXT NOT NULL,
   full_name TEXT,
   birth_date TEXT,
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS baby_profiles (
 -- 2. Table: family_members
 CREATE TABLE IF NOT EXISTS family_members (
   id TEXT PRIMARY KEY,
+  family_id TEXT,
   user_name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
   role TEXT NOT NULL,
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS family_members (
 -- 3. Table: family_invites
 CREATE TABLE IF NOT EXISTS family_invites (
   id TEXT PRIMARY KEY,
+  family_id TEXT,
   email TEXT NOT NULL,
   role TEXT NOT NULL,
   code TEXT UNIQUE NOT NULL,
@@ -65,6 +68,7 @@ CREATE TABLE IF NOT EXISTS family_invites (
 -- 4. Table: activities
 CREATE TABLE IF NOT EXISTS activities (
   id TEXT PRIMARY KEY,
+  family_id TEXT,
   type TEXT NOT NULL,
   title TEXT NOT NULL,
   details TEXT,
@@ -92,6 +96,7 @@ CREATE TABLE IF NOT EXISTS activities (
 -- 5. Table: milk_bottles
 CREATE TABLE IF NOT EXISTS milk_bottles (
   id TEXT PRIMARY KEY,
+  family_id TEXT,
   name TEXT,
   milk_type TEXT,
   volume_ml INT NOT NULL,
@@ -104,13 +109,26 @@ CREATE TABLE IF NOT EXISTS milk_bottles (
 -- 6. Table: milestones
 CREATE TABLE IF NOT EXISTS milestones (
   id TEXT PRIMARY KEY,
+  family_id TEXT,
   title TEXT NOT NULL,
   status_text TEXT NOT NULL,
   completed BOOLEAN DEFAULT FALSE,
   expected_month INT NOT NULL
 );
 
--- Desabilitar RLS (Row Level Security) para permitir escrita/leitura direta do applet
+-- Garantir adição de colunas em tabelas existentes sem perda de dados
+ALTER TABLE baby_profiles ADD COLUMN IF NOT EXISTS family_id TEXT;
+ALTER TABLE family_members ADD COLUMN IF NOT EXISTS family_id TEXT;
+ALTER TABLE family_invites ADD COLUMN IF NOT EXISTS family_id TEXT;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS family_id TEXT;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS duration_minutes INT;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS diaper_condition TEXT;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS poop_level TEXT;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS cry_reason TEXT;
+ALTER TABLE milk_bottles ADD COLUMN IF NOT EXISTS family_id TEXT;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS family_id TEXT;
+
+-- Desabilitar RLS (Row Level Security) para permitir acesso seguro do aplicativo
 ALTER TABLE baby_profiles DISABLE ROW LEVEL SECURITY;
 ALTER TABLE family_members DISABLE ROW LEVEL SECURITY;
 ALTER TABLE family_invites DISABLE ROW LEVEL SECURITY;

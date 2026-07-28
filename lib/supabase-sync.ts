@@ -9,13 +9,81 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
+export function saveUserFamilyMapping(email?: string, familyId?: string) {
+  if (typeof window === 'undefined' || !email || !familyId) return;
+  const cleanEmail = email.toLowerCase().trim();
+  try {
+    const mapStr = localStorage.getItem('bela_rotina_user_family_map');
+    const map = mapStr ? JSON.parse(mapStr) : {};
+    map[cleanEmail] = familyId;
+    localStorage.setItem('bela_rotina_user_family_map', JSON.stringify(map));
+  } catch (e) {}
+}
+
 export function getFamilyId(userProfile?: { email?: string; familyId?: string } | null, email?: string): string {
   if (userProfile?.familyId) return userProfile.familyId;
   const targetEmail = (email || userProfile?.email || '').toLowerCase().trim();
   if (!targetEmail || targetEmail === 'joao_pedro_siqueira@hotmail.com' || targetEmail === 'mariana@exemplo.com') {
     return 'default';
   }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const mapStr = localStorage.getItem('bela_rotina_user_family_map');
+      if (mapStr) {
+        const map = JSON.parse(mapStr);
+        if (map[targetEmail]) return map[targetEmail];
+      }
+    } catch (e) {}
+  }
+
   return 'fam_' + targetEmail.replace(/[^a-z0-9]/g, '_');
+}
+
+export async function findFamilyIdInSupabase(
+  email: string
+): Promise<{ familyId: string; role?: string; userName?: string; inviteCode?: string } | null> {
+  const supabase = getSupabase();
+  if (!supabase || !email) return null;
+  const cleanEmail = email.toLowerCase().trim();
+  try {
+    // 1. Search active family_members table
+    const { data: mems } = await supabase
+      .from('family_members')
+      .select('family_id, role, user_name')
+      .ilike('email', cleanEmail)
+      .limit(1);
+
+    if (mems && mems.length > 0 && mems[0].family_id) {
+      const res = {
+        familyId: mems[0].family_id,
+        role: mems[0].role,
+        userName: mems[0].user_name,
+      };
+      saveUserFamilyMapping(cleanEmail, res.familyId);
+      return res;
+    }
+
+    // 2. Search pending family_invites table
+    const { data: invs } = await supabase
+      .from('family_invites')
+      .select('family_id, role, code')
+      .ilike('email', cleanEmail)
+      .limit(1);
+
+    if (invs && invs.length > 0 && invs[0].family_id) {
+      const res = {
+        familyId: invs[0].family_id,
+        role: invs[0].role,
+        inviteCode: invs[0].code,
+      };
+      saveUserFamilyMapping(cleanEmail, res.familyId);
+      return res;
+    }
+  } catch (err) {
+    console.warn('Error finding familyId by email in Supabase:', err);
+  }
+  return null;
 }
 
 // Fetch all app data for a specific familyId from Supabase
@@ -27,7 +95,10 @@ export async function loadAppDataFromSupabase(familyId: string = 'default') {
     // 1. Baby Profile
     let profileData: any = null;
     try {
-      const { data: profs } = await supabase.from('baby_profiles').select('*').eq('id', familyId);
+      const { data: profs } = await supabase
+        .from('baby_profiles')
+        .select('*')
+        .or(`id.eq.${familyId},family_id.eq.${familyId}`);
       if (profs && profs.length > 0) {
         profileData = profs[0];
       }

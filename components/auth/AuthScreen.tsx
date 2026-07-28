@@ -14,7 +14,7 @@ interface AuthScreenProps {
   ) => void;
   currentEmail?: string;
   invites?: FamilyInvite[];
-  onAcceptInviteCode?: (code: string, name: string, password?: string, email?: string) => boolean;
+  onAcceptInviteCode?: (code: string, name: string, password?: string, email?: string) => Promise<boolean> | boolean;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
@@ -172,22 +172,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
       matchedInvite = foundByCode;
     } else {
-      // If no code was entered, check if this email has a pending invite
+      // If no code was entered, check if this email has a pending invite in state
       const pendingForEmail = invites.find(
         (inv) => inv.email.toLowerCase() === cleanEmail
       );
 
       if (pendingForEmail) {
-        setErrorMessage(
-          `O e-mail "${cleanEmail}" possui um convite pendente da família. Para aceitar e entrar no Grupo Familiar, insira o Código de Convite de 10 dígitos no campo abaixo.`
-        );
-        return;
+        matchedInvite = pendingForEmail;
       }
     }
 
     // If there is a verified matching invite, process invite acceptance
     if (matchedInvite && matchedInvite.code && onAcceptInviteCode) {
-      const ok = onAcceptInviteCode(
+      const ok = await onAcceptInviteCode(
         matchedInvite.code,
         userName.trim() || matchedInvite.role || 'Tutor',
         password,
